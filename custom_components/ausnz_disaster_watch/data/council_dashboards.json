@@ -668,7 +668,7 @@
       "longitude": 145.7713,
       "radius_km": 123.1,
       "lga_code": "35800",
-      "certificate_ok": false
+      "certificate_ok": true
     },
     {
       "key": "redland",
@@ -681,7 +681,7 @@
       "longitude": 153.25,
       "radius_km": 13.1,
       "lga_code": "36250",
-      "certificate_ok": false
+      "certificate_ok": true
     },
     {
       "key": "richmond",
@@ -694,7 +694,7 @@
       "longitude": 142.9011,
       "radius_km": 92.0,
       "lga_code": "36300",
-      "certificate_ok": false
+      "certificate_ok": true
     },
     {
       "key": "rockhampton",
@@ -720,7 +720,7 @@
       "longitude": 152.7962,
       "radius_km": 36.8,
       "lga_code": "36510",
-      "certificate_ok": false
+      "certificate_ok": true
     },
     {
       "key": "somerset",
@@ -824,7 +824,7 @@
       "longitude": 142.3656,
       "radius_km": 12.5,
       "lga_code": "36960",
-      "certificate_ok": false
+      "certificate_ok": true
     },
     {
       "key": "townsville",
