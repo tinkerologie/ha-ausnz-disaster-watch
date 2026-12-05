@@ -7,6 +7,7 @@
 
 # Australia and New Zealand Disaster Watch for Home Assistant
 
+<!-- ha-marketplace:exclude-start -->
 <!-- BADGES:START -->
 [![Marketplace and HACS](https://img.shields.io/badge/Marketplace%20%7C%20HACS-Default-orange.svg)](https://www.hacs.xyz/docs/marketplace/)
 [![GitHub Last Commit](https://img.shields.io/github/last-commit/tinkerologie/ha-ausnz-disaster-watch)](https://github.com/tinkerologie/ha-ausnz-disaster-watch/commits/main)
@@ -14,6 +15,7 @@
 [![codecov](https://codecov.io/gh/tinkerologie/ha-ausnz-disaster-watch/graph/badge.svg)](https://codecov.io/gh/tinkerologie/ha-ausnz-disaster-watch)
 [![License](https://img.shields.io/github/license/tinkerologie/ha-ausnz-disaster-watch)](./LICENSE)
 <!-- BADGES:END -->
+<!-- ha-marketplace:exclude-end -->
 
 Disaster Watch reads emergency warnings and incident reports from Australian and New Zealand agencies.
 It also reads fire danger, road closure, power outage, river and dam data.
@@ -42,10 +44,12 @@ The integration uses Australian Warning System levels.
 
 - [Features at a glance](#features-at-a-glance)
   - [Coverage](#coverage)
+<!-- ha-marketplace:exclude-start -->
 - [Installation](#installation)
   - [HACS](#hacs-recommended)
   - [Manual installation](#manual)
   - [Removal](#removal)
+<!-- ha-marketplace:exclude-end -->
 - [Setup & configuration](#setup--configuration)
   - [Initial setup](#initial-setup)
   - [Options menu](#options-menu)
@@ -59,9 +63,11 @@ The integration uses Australian Warning System levels.
 - [Troubleshooting](#troubleshooting)
 - [Known limitations](#known-limitations)
 - [Data sources & licences](#data-sources--licences)
+<!-- ha-marketplace:exclude-start -->
 - [Development](#development)
 - [Quality scale](#quality-scale)
 - [License](#license)
+<!-- ha-marketplace:exclude-end -->
 
 ## Features at a glance
 
@@ -116,6 +122,7 @@ What an entry for each jurisdiction reads. Items in *italics* are opt-in; see [O
 
 Every Australian entry can also turn on *Geoscience Australia earthquakes*, *tsunami warnings (JATWC)*, *satellite hotspots*, *heatwave*, *UV index* and *GDACS regional alerts*. Every entry can turn on the *forecast signals* and the *emergency broadcaster*.
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
 Use Home Assistant 2026.10.0 or later.
@@ -192,6 +199,7 @@ The integration removes the dashboard card resource after you delete the last en
 - For a manual installation, delete the `custom_components/ausnz_disaster_watch/` directory.
 
 Restart Home Assistant.
+<!-- ha-marketplace:exclude-end -->
 
 ## Setup & configuration
 
@@ -1259,6 +1267,7 @@ Several publishers restrict reuse to personal, non-commercial use or require per
 
 The full register, with every endpoint, terms evidence, rate limits and the decisions taken for restricted sources, is in [docs/development/DATA_SOURCES.md](docs/development/DATA_SOURCES.md).
 
+<!-- ha-marketplace:exclude-start -->
 ## Development
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow (issue first, branch, pull request template) and [AGENTS.md](AGENTS.md) for the architecture and code rules.
@@ -1308,3 +1317,4 @@ The dashboards can still use up to 20 items per list from the live attributes.
 ## License
 
 This project uses the Apache 2.0 License. See [LICENSE](LICENSE).
+<!-- ha-marketplace:exclude-end -->
