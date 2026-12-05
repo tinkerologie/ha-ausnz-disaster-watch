@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Read [`AGENTS.md`](AGENTS.md) for the mandatory contribution workflow (issue first, CodeRabbit plan, `feat/<issue>-…` / `fix/<issue>-…` branches, `CHANGELOG.md` `[Unreleased]` entry, draft PRs), the breaking-change policy and HA coding conventions. Per-file-type rules live in `.github/instructions/*.instructions.md` (check the `applyTo` glob for the file you are editing).
+Read [`AGENTS.md`](AGENTS.md) for the mandatory contribution workflow (issue first, `feat/<issue>-…` / `fix/<issue>-…` branches, `CHANGELOG.md` `[Unreleased]` entry, draft PRs), the breaking-change policy and HA coding conventions. Per-file-type rules live in `.github/instructions/*.instructions.md` (check the `applyTo` glob for the file you are editing).
 
 Where AGENTS.md or the `.github/instructions/` files (template-derived) conflict with the code, trust the code. The integration uses flat modules plus a `providers/` package and registers no service actions.
 
