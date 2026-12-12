@@ -6,6 +6,18 @@ Versions follow Home Assistant's scheme, `YEAR.MONTH.PATCH` (for example `2026.1
 
 ## [Unreleased]
 
+## [2026.12.0] - 2026-12-13
+
+### Changed
+
+- Updated Home Assistant 2026.12 compatibility: pinned test environment to `pytest-homeassistant==2026.12.2`, aligned Python requirement to `>=3.14.2`, added `weather_alerts.public_warnings` category to `manifest.json`, adopted `UpdateFailedUnreachable` (with fallback for Home Assistant 2026.10–2026.11) so unreachable upstream feeds log at `INFO` rather than `ERROR`, migrated `providers/nz.py` shared state to a typed `HassKey`, and added `lint:modern` / `lint:drift` guards for list elements removed in HA 2026.12 (#176).
+- Improved refresh and UI performance: parallelised multi-source fetching in `BaseHazardProvider.async_collect_sources`, BoM KiWIS storage discovery, and NZ FENZ fire season queries; eliminated redundant WaterNSW and Hydro Tasmania operator re-fetches during dam storage matching; added O(1) camera lookup and bounding-box pre-filtering for nearest-camera resolution; cached `Intl` formatters during radar animation; stopped unnecessary entity tracking in `StatusCard` and `CycloneTrackerCard` (#176).
+
+### Fixed
+
+- Hardened HTTP fetching and config flows against SSRF and oversized responses: validated public HTTP(S) URLs for custom council dashboards (including the options settings step), camera snapshots, CAP links, and redirect targets; stripped sensitive custom headers (such as `KeyID`) on cross-origin redirects; enforced a 16 MB read cap on HTTP responses; handled `defusedxml` `DTDForbidden` (`ValueError`) cleanly across XML parsers; expanded diagnostics redaction to cover uppercase ArcGIS fields and configured secrets in `last_exception`; deduplicated concurrent Guardian IMS fetches with poll-generation cache guards; cancelled stale optional tasks on location changes and guarded camera/geolocation removal callbacks against post-unload re-entry (#176).
+- Fixed HA 2026.12 frontend compatibility and lifecycle leaks: preferred `device.config_entry_id` over deprecated `device.config_entries`, bound `.ariaPressed` as a property on `ha-icon-button`, cleaned up the 20-minute `map_tiles` refresh timer and websocket listener when the last map unmounts, paused map animation/polling when the browser tab is hidden, and reset stale map status on teardown (#176).
+
 ## [2026.11.1] - 2026-11-13
 
 ### Added

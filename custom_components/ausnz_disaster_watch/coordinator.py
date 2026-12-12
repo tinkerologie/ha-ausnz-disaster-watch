@@ -13,6 +13,11 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+try:
+    from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable
+except ImportError:  # pragma: no cover - Home Assistant < 2026.12
+    UpdateFailedUnreachable = UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -303,8 +308,10 @@ class AustralianDisasterWatchCoordinator(DataUpdateCoordinator[DisasterCoordinat
             self._last_good_hazards.clear()
             self.source_health.clear()
             self._last_good_outages.clear()
-            # Optional results, and calls still running, belong to the old point: forget them
-            # (a running call finishes in the background, but its result is no longer used, #75)
+            # Optional results, and calls still running, belong to the old point: cancel and forget them (#75)
+            for task in self._optional_tasks.values():
+                if not task.done():
+                    task.cancel()
             self._optional_last_good.clear()
             self._optional_tasks.clear()
             self._optional_timed_out.clear()
@@ -496,7 +503,7 @@ class AustralianDisasterWatchCoordinator(DataUpdateCoordinator[DisasterCoordinat
         self._feeds_failed = feeds_failed
         self.source_health = source_health
         if hazard_providers and not feeds_ok:
-            raise UpdateFailed(
+            raise UpdateFailedUnreachable(
                 translation_domain=DOMAIN,
                 translation_key="feeds_unavailable",
                 translation_placeholders={"feeds": ", ".join(feeds_failed)},
@@ -1210,6 +1217,18 @@ class AustralianDisasterWatchCoordinator(DataUpdateCoordinator[DisasterCoordinat
     def cameras(self) -> list[Any]:
         """Return flood and traffic webcams."""
         return getattr(self.data, "cameras", []) if self.data is not None else []
+
+    def camera_by_id(self, camera_id: str) -> Any | None:
+        """Return a camera by ID in O(1) time, caching the index per camera list object."""
+        cameras = self.cameras
+        if not cameras:
+            return None
+        cache = getattr(self, "_cameras_by_id_cache", None)
+        if cache is None or cache[0] is not cameras or len(cache[1]) != len(cameras):
+            by_id = {camera.id: camera for camera in cameras}
+            self._cameras_by_id_cache = (cameras, by_id)
+            return by_id.get(camera_id)
+        return cache[1].get(camera_id)
 
     @property
     def nearby_councils(self) -> list[dict[str, str]]:

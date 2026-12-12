@@ -40,6 +40,7 @@ from .dams import (
     StorageSite,
     merge_operator,
 )
+from .providers.base import async_read_response_text
 from .rivers import KISTERS_SERVERS, RiverSourceError, async_kisters_call, haversine_km, parse_kisters_traces
 
 _LOGGER = logging.getLogger(__name__)
@@ -325,8 +326,8 @@ async def async_hydro_lakes(session: aiohttp.ClientSession) -> tuple[list[HydroL
     try:
         async with session.get(HYDRO_TASMANIA_URL, headers=_HEADERS, timeout=_TIMEOUT) as resp:
             resp.raise_for_status()
-            text = await resp.text()
-    except (aiohttp.ClientError, TimeoutError) as err:
+            text = await async_read_response_text(resp)
+    except (aiohttp.ClientError, TimeoutError, ValueError) as err:
         raise RiverSourceError(f"Hydro Tasmania unavailable: {err}") from err
     lakes, updated = parse_hydro_lakes(text)
     if not lakes:
@@ -394,6 +395,7 @@ async def async_attach_operators(
     returned unchanged.
     """
     matched: dict[str, StorageSite] = {}
+    operator_readings: dict[str, OperatorReading] = {}
     nsw = [reading for reading in readings if reading.site.owner in WATERNSW_OWNERS]
     if nsw:
         try:
@@ -413,20 +415,25 @@ async def async_attach_operators(
         else:
             for reading in nsw:
                 if station := match_waternsw(reading, nearby, gauge_readings):
-                    matched[reading.site.key] = reading.site.with_operator(OPERATOR_WATERNSW, station)
+                    site = reading.site.with_operator(OPERATOR_WATERNSW, station)
+                    matched[reading.site.key] = site
+                    if (op_reading := gauge_readings.get(station)) is not None:
+                        operator_readings[site.key] = op_reading
     if any(reading.site.owner == HYDRO_TASMANIA_OWNER for reading in readings):
         try:
-            lakes, _updated = await async_hydro_lakes(session)
+            lakes, updated = await async_hydro_lakes(session)
         except FEED_ERRORS as err:
             _LOGGER.debug("Hydro Tasmania lakes unavailable for matching: %s", err)
         else:
+            by_lake = hydro_readings(lakes, updated, now)
             for reading in readings:
                 if reading.site.owner == HYDRO_TASMANIA_OWNER and (lake := match_hydro_lake(reading.site, lakes)):
-                    matched[reading.site.key] = reading.site.with_operator(OPERATOR_HYDRO_TASMANIA, lake)
+                    site = reading.site.with_operator(OPERATOR_HYDRO_TASMANIA, lake)
+                    matched[reading.site.key] = site
+                    if (op_reading := by_lake.get(lake)) is not None:
+                        operator_readings[site.key] = op_reading
     if not matched:
         return readings
-    sites = list(matched.values())
-    operator_readings = await async_fetch_operator_readings(session, sites, now)
     attached: list[StorageReading] = []
     for reading in readings:
         if (site := matched.get(reading.site.key)) is None:

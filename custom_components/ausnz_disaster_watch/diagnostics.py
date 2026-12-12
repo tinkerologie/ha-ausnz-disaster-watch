@@ -16,14 +16,35 @@ TO_REDACT = {
     CONF_LONGITUDE,
     "latitude",
     "longitude",
+    "Latitude",
+    "Longitude",
+    "Location",
+    "Locality",
     # ArcGIS editor fields hold email addresses (#30)
     "created_user",
     "last_edited_user",
+    "creator",
+    "editor",
+    "email",
+    "Email",
     CONF_VIC_API_KEY,
     # The monitored location's name and its council dashboard tell where the user lives (#21)
     CONF_LOCATION_NAME,
     CONF_COUNCIL_DASHBOARD_URL,
 }
+
+
+def _redacted_exception(entry: AusNZDisasterWatchConfigEntry, exc: BaseException | None) -> str | None:
+    """Return ``repr(exc)`` with configured secret/location strings scrubbed."""
+    if exc is None:
+        return None
+    text = repr(exc)
+    combined = {**entry.data, **entry.options}
+    for key in (CONF_VIC_API_KEY, CONF_COUNCIL_DASHBOARD_URL, CONF_LOCATION_NAME):
+        value = combined.get(key)
+        if isinstance(value, str) and value.strip():
+            text = text.replace(value.strip(), REDACTED)
+    return text
 
 
 async def async_get_config_entry_diagnostics(
@@ -47,7 +68,7 @@ async def async_get_config_entry_diagnostics(
         },
         "coordinator": {
             "last_update_success": coordinator.last_update_success,
-            "last_exception": repr(coordinator.last_exception) if coordinator.last_exception else None,
+            "last_exception": _redacted_exception(entry, coordinator.last_exception),
             "update_interval_seconds": (
                 coordinator.update_interval.total_seconds() if coordinator.update_interval else None
             ),

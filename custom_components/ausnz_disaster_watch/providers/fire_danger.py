@@ -18,6 +18,7 @@ days are dated, so it never shows an old day as today).
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta
 import logging
@@ -139,7 +140,7 @@ def parse_bom_fire_danger(xml_text: str, aac: str, name: str) -> FireDangerOutlo
     """
     try:
         root = ET.fromstring(xml_text)
-    except ET.ParseError as err:
+    except (ET.ParseError, ValueError) as err:
         raise ProviderUnavailableError(f"BoM fire danger forecast is not valid XML: {err}") from err
     if root.tag != "product" or root.find("forecast") is None:
         raise ProviderUnavailableError(f"BoM fire danger forecast returned an unexpected document <{root.tag}>")
@@ -463,7 +464,7 @@ class FireDangerService(BaseHazardProvider):
             text = await self.async_fetch_feed_text(url, label)
             try:
                 return ET.fromstring(text)
-            except ET.ParseError as err:
+            except (ET.ParseError, ValueError) as err:
                 raise ProviderUnavailableError(f"{label} is not valid XML: {err}") from err
 
         if aac == ACT_DISTRICT:
@@ -552,12 +553,18 @@ class FireDangerService(BaseHazardProvider):
         if location is None:
             return None
         lat, lon = location
-        season = await self.async_fetch_feed_json(NZ_FIRE_SEASON_URL.format(lat=lat, lon=lon), "FENZ fire season")
-        try:
-            section_52 = await self.async_fetch_feed_json(
-                NZ_SECTION_52_URL.format(lat=lat, lon=lon), "FENZ Section 52 prohibitions"
-            )
-        except ProviderUnavailableError as err:
-            _LOGGER.debug("FENZ Section 52 query failed: %s", err)
-            section_52 = None
+
+        async def _fetch_section_52() -> Any:
+            try:
+                return await self.async_fetch_feed_json(
+                    NZ_SECTION_52_URL.format(lat=lat, lon=lon), "FENZ Section 52 prohibitions"
+                )
+            except ProviderUnavailableError as err:
+                _LOGGER.debug("FENZ Section 52 query failed: %s", err)
+                return None
+
+        season, section_52 = await asyncio.gather(
+            self.async_fetch_feed_json(NZ_FIRE_SEASON_URL.format(lat=lat, lon=lon), "FENZ fire season"),
+            _fetch_section_52(),
+        )
         return parse_nz_fire_season(season, section_52)

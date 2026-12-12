@@ -11,3 +11,4 @@
 *.gz binary
 *.woff binary
 *.woff2 binary
+custom_components/ausnz_disaster_watch/frontend/*.js linguist-generated=true

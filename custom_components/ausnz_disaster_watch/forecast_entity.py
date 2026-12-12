@@ -167,8 +167,8 @@ class WeatherSignalEntity(ForecastEntity[WeatherSignalsCoordinator]):
             "source": "Open-Meteo",
             "model": "best_match",
             "forecast_issued_at": _iso(self.coordinator.fetched_at),
-            "window_start": _iso(data.window_start),
-            "window_end": _iso(data.window_end),
+            "window_start": _iso(data.window_start) if data is not None else None,
+            "window_end": _iso(data.window_end) if data is not None else None,
             "official": False,
         }
 
@@ -191,12 +191,16 @@ class WeatherSignalSensor(WeatherSignalEntity, SensorEntity):
     @property
     def native_value(self) -> Any:
         """Return the signal value, or None when the forecast lacks it."""
-        return self.entity_description.value_fn(self.coordinator.data)
+        if (data := self.coordinator.data) is None:
+            return None
+        return self.entity_description.value_fn(data)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return the signal's drivers plus source metadata."""
-        return {**self._common_attributes(), **self.entity_description.attrs_fn(self.coordinator.data)}
+        if (data := self.coordinator.data) is None:
+            return self._common_attributes()
+        return {**self._common_attributes(), **self.entity_description.attrs_fn(data)}
 
 
 class WeatherThresholdBinarySensor(WeatherSignalEntity, BinarySensorEntity):
@@ -222,13 +226,15 @@ class WeatherThresholdBinarySensor(WeatherSignalEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool | None:
         """Return whether the forecast maximum reaches the threshold; unknown without data."""
-        item = self._peak_fn(self.coordinator.data)
+        if (data := self.coordinator.data) is None:
+            return None
+        item = self._peak_fn(data)
         return item.value >= self._threshold if item else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return the threshold and forecast maximum."""
-        item = self._peak_fn(self.coordinator.data)
+        item = self._peak_fn(data) if (data := self.coordinator.data) is not None else None
         return {
             **self._common_attributes(),
             "threshold": self._threshold,
@@ -404,7 +410,9 @@ class EnsembleOutlookSensor(ForecastEntity[EnsembleOutlookCoordinator], SensorEn
     @property
     def native_value(self) -> float | None:
         """Return the combined value."""
-        return self.entity_description.value_fn(self.coordinator.data)
+        if (outlook := self.coordinator.data) is None:
+            return None
+        return self.entity_description.value_fn(outlook)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -414,9 +422,9 @@ class EnsembleOutlookSensor(ForecastEntity[EnsembleOutlookCoordinator], SensorEn
             "experimental": True,
             "official": False,
             "notice": AI_NOTICE,
-            "threshold_mm_24h": outlook.threshold,
+            "threshold_mm_24h": outlook.threshold if outlook is not None else self.coordinator.threshold,
         }
-        if self.entity_description.key == "ai_rain_outlook":
+        if outlook is not None and self.entity_description.key == "ai_rain_outlook":
             attrs |= {
                 "agreement_24h": outlook.agreement_24h,
                 "agreement_72h": outlook.agreement_72h,

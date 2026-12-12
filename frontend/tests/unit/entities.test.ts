@@ -107,6 +107,8 @@ describe("registry resolution", () => {
     const hass = makeHass();
     expect(entryIdForDevice(hass, "dev-a")).toBe("entry-a");
     expect(entryIdForDevice(hass, "dev-b")).toBe("entry-b");
+    hass.devices["dev-c"] = { id: "dev-c", config_entry_id: "entry-c", config_entries: ["entry-legacy"] };
+    expect(entryIdForDevice(hass, "dev-c")).toBe("entry-c");
     expect(entryIdForDevice(hass, "missing")).toBeUndefined();
     expect(entryIdForDevice(hass, undefined)).toBeUndefined();
     expect(deviceName(hass, "dev-a")).toBe("My home");

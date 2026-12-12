@@ -62,6 +62,11 @@ export abstract class DisasterCard<C extends BaseCardConfig = BaseCardConfig> ex
   /** Whether this card renders the entry's geolocation incidents. */
   protected readonly usesIncidents: boolean = false;
 
+  /** Whether this card currently needs geolocation incident updates. */
+  protected tracksIncidents(): boolean {
+    return this.usesIncidents;
+  }
+
   /** Extra entity IDs this card renders from (cameras). */
   protected extraEntityIds(_hass: HomeAssistant): string[] {
     return [];
@@ -135,7 +140,7 @@ export abstract class DisasterCard<C extends BaseCardConfig = BaseCardConfig> ex
       const id = entityIdFor(hass, device, key);
       if (id) ids.push(id);
     }
-    if (this.usesIncidents) {
+    if (this.tracksIncidents()) {
       for (const s of geoLocationsFor(hass, entryIdForDevice(hass, device))) ids.push(s.entity_id);
     }
     ids.push(...this.extraEntityIds(hass));

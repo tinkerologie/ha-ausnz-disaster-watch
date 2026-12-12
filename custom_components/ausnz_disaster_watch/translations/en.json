@@ -67,6 +67,7 @@
     "error": {
       "invalid_coordinates": "Invalid latitude or longitude provided.",
       "invalid_config": "The settings are out of range. Check the radius, coordinates and state, then try again.",
+      "invalid_dashboard_url": "Enter a public HTTP(S) URL for the council disaster dashboard.",
       "cannot_connect": "None of the emergency feeds for this state answered. Check that Home Assistant can reach the internet, then try again."
     },
     "abort": {
@@ -307,6 +308,8 @@
     },
     "error": {
       "cannot_connect": "Could not reach Open-Meteo. Try again later.",
+      "invalid_config": "The settings are out of range. Check the radius and try again.",
+      "invalid_dashboard_url": "Enter a public HTTP(S) URL for the council disaster dashboard.",
       "duplicate_river_point": "Enter a name that no other river point uses.",
       "empty_river_point_name": "Enter a name for the river point.",
       "no_river_cell": "No river cell with data was found near this point. Pick a point on or next to a larger river.",

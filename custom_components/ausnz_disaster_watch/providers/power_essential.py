@@ -64,7 +64,7 @@ class EssentialEnergyOutageSource(PowerOutageSource):
         text = await self.async_fetch_feed_text(ESSENTIAL_OUTAGES_URL, label)
         try:
             root = ET.fromstring(text)
-        except ET.ParseError as err:
+        except (ET.ParseError, ValueError) as err:
             raise ProviderUnavailableError(f"{label} returned malformed KML: {err}") from err
         if _local(root.tag) != "kml":
             raise ProviderUnavailableError(f"{label} returned an unexpected document <{root.tag}>")

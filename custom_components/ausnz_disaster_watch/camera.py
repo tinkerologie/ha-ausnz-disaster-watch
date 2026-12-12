@@ -16,8 +16,10 @@ cached as the snapshot; the last good frame is returned instead (#70).
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import logging
 from typing import Any
+from urllib.parse import urljoin
 
 from aiohttp import ClientResponse, ClientTimeout
 
@@ -34,9 +36,11 @@ from .coordinator import AustralianDisasterWatchCoordinator
 from .entity import AustralianDisasterWatchEntity, camera_unique_id
 from .entity_lifecycle import async_remove_registry_entries, cameras_complete
 from .models import DisasterCameraItem
+from .providers.base import MAX_REDIRECTS, is_safe_public_url
 from .providers.sources import DATA_SOURCES
 
 _LOGGER = logging.getLogger(__name__)
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 
 # Entities only read coordinator data; the coordinator does all fetching
 PARALLEL_UPDATES = 0
@@ -88,6 +92,14 @@ async def async_setup_entry(
     # while a sync is still running; that request is deferred until the running sync ends.
     syncing = False
     resync = False
+    unloaded = False
+
+    @callback
+    def _mark_unloaded() -> None:
+        nonlocal unloaded
+        unloaded = True
+
+    entry.async_on_unload(_mark_unloaded)
 
     async def _async_remove(camera_id: str, entity: AustralianDisasterWatchCamera) -> None:
         # Keep the ID tracked until the old entity is gone: re-adding a camera whose old
@@ -99,18 +111,21 @@ async def async_setup_entry(
         finally:
             tracked.pop(camera_id, None)
             removing.discard(camera_id)
-            _sync_entities()
+            if not unloaded:
+                _sync_entities()
 
     @callback
     def _sync_entities() -> None:
         nonlocal syncing, resync
+        if unloaded:
+            return
         if syncing:
             resync = True
             return
         syncing = True
         try:
             resync = True
-            while resync:
+            while resync and not unloaded:
                 resync = False
                 _sync_once()
         finally:
@@ -166,7 +181,10 @@ class AustralianDisasterWatchCamera(Camera, AustralianDisasterWatchEntity):
     @property
     def camera_item(self) -> DisasterCameraItem | None:
         """Return this camera's current data, or None if the feed no longer lists it."""
-        return next((camera for camera in self.coordinator.cameras if camera.id == self.camera_id), None)
+        coordinator: Any = self.coordinator
+        if isinstance(coordinator, AustralianDisasterWatchCoordinator):
+            return coordinator.camera_by_id(self.camera_id)
+        return next((camera for camera in coordinator.cameras if camera.id == self.camera_id), None)
 
     @property
     def available(self) -> bool:
@@ -194,26 +212,43 @@ class AustralianDisasterWatchCamera(Camera, AustralianDisasterWatchEntity):
         item = self.camera_item
         if item is None:
             return None
+        current_url = item.image_url
+        if not is_safe_public_url(current_url, allow_http=True):
+            _LOGGER.debug("Refused unsafe camera image URL for %s: %s", self.name, current_url)
+            return self._last_image
         session = async_get_clientsession(self.hass)
         try:
-            async with session.get(item.image_url, timeout=ClientTimeout(total=10), allow_redirects=True) as resp:
-                if resp.status != 200:
-                    _LOGGER.debug(
-                        "Error fetching camera image %s from %s: HTTP %s", self.name, item.image_url, resp.status
-                    )
-                elif (frame := await _async_read_image(resp)) is not None:
-                    data, content_type = frame
-                    self._last_image = data
-                    self._last_content_type = self.content_type = content_type
-                    return data
-                else:
-                    # An HTML "image unavailable" page (HTTP 200) or an oversized body: never cache it
-                    _LOGGER.debug(
-                        "Camera image %s from %s is not an image (Content-Type %s)",
-                        self.name,
-                        item.image_url,
-                        resp.headers.get("Content-Type"),
-                    )
+            for redirect_hop in range(MAX_REDIRECTS + 1):
+                async with session.get(current_url, timeout=ClientTimeout(total=10), allow_redirects=False) as resp:
+                    if resp.status in _REDIRECT_STATUSES:
+                        location = resp.headers.get("Location") if isinstance(resp.headers, Mapping) else None
+                        if not isinstance(location, str) or not location or redirect_hop >= MAX_REDIRECTS:
+                            _LOGGER.debug("Invalid or excessive redirects fetching camera image %s", self.name)
+                            break
+                        target = urljoin(current_url, location)
+                        if not is_safe_public_url(target, allow_http=True):
+                            _LOGGER.debug("Refused unsafe camera redirect for %s: %s", self.name, target)
+                            break
+                        current_url = target
+                        continue
+                    if resp.status != 200:
+                        _LOGGER.debug(
+                            "Error fetching camera image %s from %s: HTTP %s", self.name, current_url, resp.status
+                        )
+                    elif (frame := await _async_read_image(resp)) is not None:
+                        data, content_type = frame
+                        self._last_image = data
+                        self._last_content_type = self.content_type = content_type
+                        return data
+                    else:
+                        # An HTML "image unavailable" page (HTTP 200) or an oversized body: never cache it
+                        _LOGGER.debug(
+                            "Camera image %s from %s is not an image (Content-Type %s)",
+                            self.name,
+                            current_url,
+                            resp.headers.get("Content-Type"),
+                        )
+                    break
         except Exception as err:  # noqa: BLE001
             _LOGGER.debug("Network error fetching camera image %s: %s", self.name, err)
         # Keep showing the last good frame rather than a broken image

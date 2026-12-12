@@ -22,6 +22,7 @@ or gate operation notices in a machine-readable form under an open licence (#80)
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -32,6 +33,7 @@ from typing import Any, Final
 import aiohttp
 from yarl import URL
 
+from .providers.base import async_read_response_json
 from .rivers import haversine_km
 
 _LOGGER = logging.getLogger(__name__)
@@ -355,7 +357,7 @@ async def _async_get_json(session: aiohttp.ClientSession, url: URL) -> Any:
     try:
         async with session.get(url, headers=_HEADERS, timeout=_TIMEOUT) as resp:
             resp.raise_for_status()
-            payload = await resp.json(content_type=None)
+            payload = await async_read_response_json(resp)
     except (aiohttp.ClientError, TimeoutError, ValueError) as err:
         raise DamSourceError(f"Water Data Online unavailable: {err}") from err
     if isinstance(payload, dict) and payload.get("type") == "error":
@@ -577,8 +579,12 @@ async def async_storage_sites(session: aiohttp.ClientSession, now: datetime) -> 
         returnfields="station_id,ca_sta",
         ca_sta_returnfields="FullStorageVolume,FullStorageLevel,DATA_OWNER",
     )
-    attributes = parse_station_attributes(await _async_get_json(session, stations_url))
-    sites = parse_storage_list(await _async_get_json(session, series_url), attributes, now)
+    stations_payload, series_payload = await asyncio.gather(
+        _async_get_json(session, stations_url),
+        _async_get_json(session, series_url),
+    )
+    attributes = parse_station_attributes(stations_payload)
+    sites = parse_storage_list(series_payload, attributes, now)
     _SITE_CACHE["bom"] = (now, sites)
     return sites
 

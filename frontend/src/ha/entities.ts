@@ -71,7 +71,7 @@ export function entryIdForDevice(hass: HomeAssistant, deviceId: string | undefin
   if (!device) return undefined;
   const identifier = device.identifiers?.find(([domain]) => domain === DOMAIN);
   if (identifier) return identifier[1];
-  return device.config_entries?.[0];
+  return device.config_entry_id ?? device.config_entries?.[0];
 }
 
 export function deviceName(hass: HomeAssistant, deviceId: string | undefined): string | undefined {

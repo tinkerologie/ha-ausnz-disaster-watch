@@ -22,7 +22,7 @@ from typing import Any
 
 import aiohttp
 
-from .base import ProviderUnavailableError
+from .base import ProviderUnavailableError, async_read_response_json
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -218,7 +218,7 @@ class OpenMeteoClient:
                 url, params=params, headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT
             ) as resp:
                 try:
-                    payload = await resp.json(content_type=None)
+                    payload = await async_read_response_json(resp)
                 except ValueError as err:
                     raise OpenMeteoError(f"Open-Meteo returned HTTP {resp.status} with invalid JSON") from err
                 if resp.status != 200 or (isinstance(payload, dict) and payload.get("error")):

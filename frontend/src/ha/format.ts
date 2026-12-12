@@ -91,12 +91,37 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["second", 1],
 ];
 
+const MAX_FORMATTER_CACHE = 32;
+const relativeTimeFormatters = new Map<string, Intl.RelativeTimeFormat>();
+const dateTimeFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function getRelativeTimeFormatter(locale: string): Intl.RelativeTimeFormat {
+  let formatter = relativeTimeFormatters.get(locale);
+  if (!formatter) {
+    if (relativeTimeFormatters.size >= MAX_FORMATTER_CACHE) relativeTimeFormatters.clear();
+    formatter = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+    relativeTimeFormatters.set(locale, formatter);
+  }
+  return formatter;
+}
+
+function getDateTimeFormatter(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${locale}|${JSON.stringify(options)}`;
+  let formatter = dateTimeFormatters.get(key);
+  if (!formatter) {
+    if (dateTimeFormatters.size >= MAX_FORMATTER_CACHE) dateTimeFormatters.clear();
+    formatter = new Intl.DateTimeFormat(locale, options);
+    dateTimeFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
 /** "5 minutes ago" in the user's language; undefined for unparsable input. */
 export function relativeTime(hass: HomeAssistant, value: unknown, now: number = Date.now()): string | undefined {
   const date = parseDate(value);
   if (!date) return undefined;
   const seconds = Math.round((date.getTime() - now) / 1000);
-  const format = new Intl.RelativeTimeFormat(language(hass), { numeric: "auto" });
+  const format = getRelativeTimeFormatter(language(hass));
   for (const [unit, size] of UNITS) {
     if (Math.abs(seconds) >= size || unit === "second") {
       return format.format(Math.round(seconds / size), unit);
@@ -114,7 +139,9 @@ export function formatDateTime(
   const date = parseDate(value);
   if (!date) return undefined;
   try {
-    return new Intl.DateTimeFormat(language(hass), { ...options, timeZone: timeZone(hass) }).format(date);
+    const tz = timeZone(hass);
+    const resolved = tz && options.timeZone === undefined ? { ...options, timeZone: tz } : options;
+    return getDateTimeFormatter(language(hass), resolved).format(date);
   } catch {
     return date.toISOString();
   }

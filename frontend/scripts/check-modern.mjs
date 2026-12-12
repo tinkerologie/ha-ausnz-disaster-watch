@@ -34,6 +34,8 @@ export const RULES = [
   ["mdc-vars", /--mdc-(?!icon-size\b)[a-z-]+/, "--mdc-* variables are legacy (only --mdc-icon-size is still read by ha-svg-icon)"],
   // HA 2026.11 (frontend 20261028.0, home-assistant/frontend#54569 #54571 #54580)
   ["removed-2026-11", /<\/?ha-(?:md-list(?:-item)?|formfield|resizable-bottom-sheet)(?=[\s>])/, "Removed in HA 2026.11: use ha-list-base with ha-list-item-button/ha-list-item-base; put switch labels in the control"],
+  // HA 2026.12 (frontend 20261125.0): last Material Web Components list elements removed
+  ["removed-2026-12", /<\/?ha-(?:list|list-item|check-list-item|radio-list-item)(?=[\s>])/, "Removed in HA 2026.12: use ha-list-base / ha-list-nav / ha-list-selectable with ha-list-item-base / ha-list-item-button / ha-list-item-option"],
   ["md-vars", /--md-[a-z-]+/, "--md-* (Material Web) properties no longer apply in HA 2026.11: use --ha-row-item-*, --ha-list-*, --ha-*-chip-*"],
   ["get-card-size-only", /getLayoutOptions\s*\(/, "getLayoutOptions is deprecated: use getGridOptions"],
 ];

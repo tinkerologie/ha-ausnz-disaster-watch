@@ -74,6 +74,7 @@ from .hazard_options import HazardOptionsFlow
 from .models import DisasterWatchConfigModel, ModelValidationError
 from .national_options import NationalFeedsOptionsFlow
 from .providers import POWER_OUTAGE_SOURCES, get_providers_for_config
+from .providers.base import is_safe_public_url
 from .providers.power import PowerOutageSource
 from .rivers import (
     RIVER_DISCOVERY_TIMEOUT,
@@ -261,6 +262,18 @@ async def async_feeds_reachable(hass: HomeAssistant, data: dict[str, Any]) -> bo
     return False
 
 
+def is_valid_dashboard_url(url: Any) -> bool:
+    """Return True if ``url`` is empty or a public HTTP(S) URL (blocks local/private SSRF targets)."""
+    if url is None or (isinstance(url, str) and not url.strip()):
+        return True
+    if not isinstance(url, str):
+        return False
+    raw = url.strip()
+    if "://" not in raw:
+        raw = f"https://{raw}"
+    return is_safe_public_url(raw, allow_http=True, require_fqdn=True)
+
+
 def is_valid_config(data: dict[str, Any]) -> bool:
     """Return True if the entry data passes the config model validation."""
     try:
@@ -402,6 +415,8 @@ class AustralianDisasterWatchConfigFlow(ConfigFlow, domain=DOMAIN):
 
             if lat is None or lon is None:
                 errors["base"] = "invalid_coordinates"
+            elif not is_valid_dashboard_url(council_url):
+                errors[CONF_COUNCIL_DASHBOARD_URL] = "invalid_dashboard_url"
             else:
                 entry_data = {
                     **self._user_input,
@@ -516,7 +531,9 @@ class AustralianDisasterWatchConfigFlow(ConfigFlow, domain=DOMAIN):
                     updates.pop(CONF_LATITUDE)
                     updates.pop(CONF_LONGITUDE)
                 new_data = {**entry.data, **updates}
-                if not is_valid_config(new_data):
+                if not is_valid_dashboard_url(new_data.get(CONF_COUNCIL_DASHBOARD_URL)):
+                    errors[CONF_COUNCIL_DASHBOARD_URL] = "invalid_dashboard_url"
+                elif not is_valid_config(new_data):
                     errors["base"] = "invalid_config"
                 else:
                     state = str(new_data.get(CONF_STATE, STATE_QLD))
@@ -794,13 +811,26 @@ class AustralianDisasterWatchOptionsFlowHandler(
         user_input: dict[str, Any] | None = None,
     ) -> ConfigFlowResult:
         """Manage the monitoring options."""
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self._save(user_input)
+            if not is_valid_dashboard_url(user_input.get(CONF_COUNCIL_DASHBOARD_URL)):
+                errors[CONF_COUNCIL_DASHBOARD_URL] = "invalid_dashboard_url"
+            else:
+                try:
+                    radius = float(user_input.get(CONF_RADIUS, DEFAULT_RADIUS))
+                except (TypeError, ValueError):
+                    radius = -1.0
+                if not MIN_RADIUS <= radius <= MAX_RADIUS:
+                    errors[CONF_RADIUS] = "invalid_config"
+            if not errors:
+                return self._save(user_input)
 
         current_config = {
             **self.config_entry.data,
             **self.config_entry.options,
         }
+        if user_input is not None:
+            current_config = {**current_config, **user_input}
 
         schema = vol.Schema(
             {
@@ -834,6 +864,7 @@ class AustralianDisasterWatchOptionsFlowHandler(
         return self.async_show_form(
             step_id="settings",
             data_schema=schema,  # type: ignore[arg-type]
+            errors=errors,
         )
 
     async def async_step_river_gauges(

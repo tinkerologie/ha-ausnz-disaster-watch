@@ -48,6 +48,7 @@ from .base import (
     PartialFeedError,
     ProviderUnavailableError,
     as_float,
+    is_safe_public_url,
 )
 from .cap import haversine_km
 from .sources import DATA_SOURCES, DataSource
@@ -94,13 +95,13 @@ def _text(value: Any) -> str | None:
 
 
 def _https_url(value: Any, base: str | None = None) -> str | None:
-    """Return an absolute https image URL (relative paths joined to ``base``), else None."""
+    """Return an absolute https public image URL (relative paths joined to ``base``), else None."""
     url = _text(value)
     if url is None:
         return None
     if url.startswith("/") and not url.startswith("//") and base:
         url = f"{base}{url}"
-    return url if url.startswith("https://") else None
+    return url if is_safe_public_url(url) else None
 
 
 def _point(lat: Any, lon: Any) -> tuple[float, float] | None:

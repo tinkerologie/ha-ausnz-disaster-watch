@@ -26,6 +26,7 @@ Endpoint shapes were verified against live dashboards on 2026-10-16.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 from datetime import UTC, datetime
 import html
@@ -50,7 +51,7 @@ from custom_components.ausnz_disaster_watch.models import (
     WeatherWarningItem,
 )
 
-from .base import MALFORMED_ITEM_ERRORS, ProviderUnavailableError, as_dict, stable_id
+from .base import MALFORMED_ITEM_ERRORS, ProviderUnavailableError, as_dict, is_safe_public_url, stable_id
 
 if TYPE_CHECKING:
     from .base import BaseHazardProvider
@@ -85,15 +86,23 @@ _MS_DATE_RE = re.compile(r"/Date\((-?\d+)\)/")
 def normalise_dashboard_url(url: Any) -> str | None:
     """Return the https base URL of a Guardian dashboard, or None if there is none.
 
-    Known moved hosts are rewritten and known non-Guardian hosts are dropped.
+    Known moved hosts are rewritten, known non-Guardian hosts are dropped, and non-public
+    hosts (loopback, private networks, link-local/metadata, non-HTTP schemes) are rejected.
     """
     if not url or not isinstance(url, str) or not url.strip():
         return None
     raw = url.strip()
-    if "://" not in raw:
+    if "://" in raw:
+        scheme = raw.partition("://")[0].lower()
+        if scheme not in ("http", "https"):
+            return None
+    else:
         raw = f"https://{raw}"
-    parts = urlsplit(raw)
-    host = (parts.hostname or "").lower()
+    try:
+        parts = urlsplit(raw)
+    except ValueError:
+        return None
+    host = (parts.hostname or "").lower().rstrip(".")
     if not host:
         return None
     if host in GUARDIAN_HOST_ALIASES:
@@ -101,8 +110,12 @@ def normalise_dashboard_url(url: Any) -> str | None:
         if alias is None:
             return None
         host = alias
+    formatted_host = f"[{host}]" if ":" in host else host
     path = parts.path.rstrip("/")
-    return f"https://{host}{path}"
+    candidate = f"https://{formatted_host}{path}"
+    if not is_safe_public_url(candidate, require_fqdn=True):
+        return None
+    return candidate
 
 
 def _decode(payload: Any) -> Any:
@@ -174,31 +187,23 @@ class GuardianDashboard:
         self.base_url = base_url
         self._unavailable: dict[str, float] = {}  # endpoint -> monotonic time it went missing
         self._poll_cache: dict[str, Any] = {}
+        self._in_flight: dict[str, asyncio.Task[Any]] = {}
+        self._poll_generation = 0
         self._widget_details: list[dict[str, Any]] | None = None
 
     def start_poll(self) -> None:
         """Forget payloads from the previous poll."""
+        self._poll_generation += 1
         self._poll_cache.clear()
+        self._in_flight.clear()
 
     def endpoint_missing(self, endpoint: str) -> bool:
         """Return whether the dashboard explicitly reported an absent endpoint."""
         since = self._unavailable.get(endpoint)
         return since is not None and time.monotonic() - since < _UNAVAILABLE_TTL
 
-    async def fetch(self, endpoint: str) -> Any | None:
-        """Return the decoded payload of ``/dashboard/<endpoint>``, or None if there is none.
-
-        None means the dashboard does not have the endpoint (not asked again for six hours) or
-        the request failed this time (retried next poll). Every result, failures included,
-        is reused until the next poll, so an endpoint that is down is not retried (with its
-        backoff) by each consumer within one refresh.
-        """
-        if endpoint in self._poll_cache:
-            return self._poll_cache[endpoint]
-        if (since := self._unavailable.get(endpoint)) is not None:
-            if time.monotonic() - since < _UNAVAILABLE_TTL:
-                return None
-            del self._unavailable[endpoint]
+    async def _fetch_once(self, endpoint: str, generation: int) -> Any | None:
+        """Perform one network fetch for ``endpoint`` and cache it if still on the same poll."""
         url = f"{self.base_url}/dashboard/{endpoint}"
         try:
             payload = _decode(await self._provider.async_fetch_json(url))
@@ -212,8 +217,29 @@ class GuardianDashboard:
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             _LOGGER.debug("Error fetching %s: %s", url, err)
             payload = None
-        self._poll_cache[endpoint] = payload
+        if generation == self._poll_generation:
+            self._poll_cache[endpoint] = payload
+            self._in_flight.pop(endpoint, None)
         return payload
+
+    async def fetch(self, endpoint: str) -> Any | None:
+        """Return the decoded payload of ``/dashboard/<endpoint>``, or None if there is none.
+
+        None means the dashboard does not have the endpoint (not asked again for six hours) or
+        the request failed this time (retried next poll). Every result, failures included,
+        is reused until the next poll and concurrent callers share one in-flight request.
+        """
+        if endpoint in self._poll_cache:
+            return self._poll_cache[endpoint]
+        if (since := self._unavailable.get(endpoint)) is not None:
+            if time.monotonic() - since < _UNAVAILABLE_TTL:
+                return None
+            del self._unavailable[endpoint]
+        if (task := self._in_flight.get(endpoint)) is None:
+            generation = self._poll_generation
+            task = asyncio.create_task(self._fetch_once(endpoint, generation))
+            self._in_flight[endpoint] = task
+        return await asyncio.shield(task)
 
     async def _widget_station_ids(self, kind: str) -> str | None:
         """Return the comma-separated station IDs of the dashboard's widgets of ``kind``."""
@@ -587,7 +613,11 @@ class GuardianDashboard:
                 props = feat["properties"]
                 # Some cameras list several snapshot URLs separated by commas
                 image_url = next(
-                    (u.strip() for u in str(props.get("image_url") or "").split(",") if u.strip().startswith("http")),
+                    (
+                        u.strip()
+                        for u in str(props.get("image_url") or "").split(",")
+                        if is_safe_public_url(u.strip(), allow_http=True)
+                    ),
                     None,
                 )
                 if not image_url or not props.get("id"):

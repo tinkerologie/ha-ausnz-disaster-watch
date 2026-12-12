@@ -1,7 +1,7 @@
 import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { KEY } from "../const";
 import { deviceName, entityIdFor, geoLocationsFor, incidentTitle } from "../ha/entities";
-import { formatDateTime, language, numberAttr, relativeTime, stringAttr } from "../ha/format";
+import { formatDateTime, numberAttr, relativeTime, stringAttr } from "../ha/format";
 import { t, type TranslationKey } from "../localize/localize";
 import { awsPresentation } from "../model/aws";
 import { alert, header } from "../components/render";
@@ -258,6 +258,9 @@ export class MapCard extends DisasterCard<MapCardConfig> {
   private _creating = false;
   private _resizeObserver?: ResizeObserver;
   private _intersectionObserver?: IntersectionObserver;
+  private _isIntersecting = true;
+  private _watchingVisibility = false;
+  private readonly _onVisibilityChange = () => this.syncVisibility();
   private readonly _reducedMotion =
     typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -347,14 +350,25 @@ export class MapCard extends DisasterCard<MapCardConfig> {
     this.teardown();
   }
 
+  private syncVisibility(): void {
+    const visible = this._isIntersecting && (typeof document === "undefined" || !document.hidden);
+    this._map?.setVisible(visible);
+  }
+
   private teardown(): void {
     this._resizeObserver?.disconnect();
     this._intersectionObserver?.disconnect();
     this._resizeObserver = undefined;
     this._intersectionObserver = undefined;
+    if (this._watchingVisibility && typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", this._onVisibilityChange);
+      this._watchingVisibility = false;
+    }
+    this._isIntersecting = true;
     this._map?.destroy();
     this._map = undefined;
     this._container = undefined;
+    this._status = INITIAL_STATUS;
   }
 
   protected override updated(changed: PropertyValues<this>): void {
@@ -443,10 +457,16 @@ export class MapCard extends DisasterCard<MapCardConfig> {
       );
       this._resizeObserver = new ResizeObserver(() => this._map?.invalidateSize());
       this._resizeObserver.observe(container);
-      this._intersectionObserver = new IntersectionObserver((entries) =>
-        this._map?.setVisible(entries.some((e) => e.isIntersecting)),
-      );
+      this._intersectionObserver = new IntersectionObserver((entries) => {
+        this._isIntersecting = entries.some((e) => e.isIntersecting);
+        this.syncVisibility();
+      });
       this._intersectionObserver.observe(this);
+      if (!this._watchingVisibility && typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", this._onVisibilityChange);
+        this._watchingVisibility = true;
+      }
+      this.syncVisibility();
       this._map.update(this.viewOptions());
     } catch (err) {
       // eslint-disable-next-line no-console
@@ -474,7 +494,7 @@ export class MapCard extends DisasterCard<MapCardConfig> {
       : t(hass, playing ? "map.pause_satellite" : "map.play_satellite");
     const text = t(hass, radar ? "map.radar_at" : "map.satellite_at", { time: time ?? "" });
     return html`<div class="radar-bar">
-      <ha-icon-button .label=${label} aria-pressed=${playing ? "true" : "false"} @click=${this.togglePlay}>
+      <ha-icon-button .label=${label} .ariaPressed=${playing ? "true" : "false"} @click=${this.togglePlay}>
         <ha-icon .icon=${playing ? "mdi:pause" : "mdi:play"}></ha-icon>
       </ha-icon-button>
       <span class="time" aria-live=${playing ? "off" : "polite"}>${text}${ago ? ` · ${ago}` : ""}</span>
@@ -490,10 +510,10 @@ export class MapCard extends DisasterCard<MapCardConfig> {
     if (satellite === "none" && !config.show_cyclone_tracks) return nothing;
     const viirs = satellite === "viirs_truecolor" && !this._satelliteHidden;
     // VIIRS images are per UTC day, so the chips show UTC dates.
-    const dateFormat = new Intl.DateTimeFormat(language(hass), { day: "numeric", month: "short", timeZone: "UTC" });
     const now = Date.now();
     const dayChip = (day: ViirsDay) => {
-      const date = dateFormat.format(Date.parse(viirsDate(now, day)));
+      const iso = viirsDate(now, day);
+      const date = formatDateTime(hass, Date.parse(iso), { day: "numeric", month: "short", timeZone: "UTC" }) ?? iso;
       return html`<ha-filter-chip
         no-leading-icon
         .selected=${this._viirsDay === day}
