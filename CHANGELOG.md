@@ -6,6 +6,8 @@ Versions follow Home Assistant's scheme, `YEAR.MONTH.PATCH` (for example `2026.1
 
 ## [Unreleased]
 
+## [2026.12.0] - 2026-12-13
+
 ### Changed
 
 - Updated Home Assistant 2026.12 compatibility: pinned test environment to `pytest-homeassistant==2026.12.2`, aligned Python requirement to `>=3.14.2`, added `weather_alerts.public_warnings` category to `manifest.json`, adopted `UpdateFailedUnreachable` (with fallback for Home Assistant 2026.10–2026.11) so unreachable upstream feeds log at `INFO` rather than `ERROR`, migrated `providers/nz.py` shared state to a typed `HassKey`, and added `lint:modern` / `lint:drift` guards for list elements removed in HA 2026.12 (#176).
