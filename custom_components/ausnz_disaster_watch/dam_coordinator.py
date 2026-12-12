@@ -10,7 +10,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 try:
     from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable
-except ImportError:  # Home Assistant < 2026.12
+except ImportError:  # pragma: no cover - Home Assistant < 2026.12
     UpdateFailedUnreachable = UpdateFailed
 from homeassistant.util import dt as dt_util
 

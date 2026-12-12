@@ -12,17 +12,24 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.ausnz_disaster_watch.camera import AustralianDisasterWatchCamera
+from custom_components.ausnz_disaster_watch.camera import (
+    AustralianDisasterWatchCamera,
+    async_setup_entry as async_setup_camera,
+)
 from custom_components.ausnz_disaster_watch.config_flow import is_valid_dashboard_url
 from custom_components.ausnz_disaster_watch.const import (
     CONF_COUNCIL_DASHBOARD_URL,
     CONF_EXCLUDE_HAZARD_REDUCTION,
+    CONF_LATITUDE,
     CONF_LOCATION_MODE,
+    CONF_LOCATION_NAME,
+    CONF_LONGITUDE,
     CONF_OVERRIDE_EMERGENCY,
     CONF_RADIUS,
     CONF_STATE,
     CONF_VIC_API_KEY,
     DOMAIN,
+    LOCATION_MODE_CUSTOM,
     LOCATION_MODE_HOME,
     STATE_QLD,
 )
@@ -30,17 +37,25 @@ from custom_components.ausnz_disaster_watch.dam_coordinator import DamStorageCoo
 from custom_components.ausnz_disaster_watch.dam_operators import HYDRO_TASMANIA_OWNER, HydroLake, async_attach_operators
 from custom_components.ausnz_disaster_watch.dams import StorageReading, StorageSite
 from custom_components.ausnz_disaster_watch.diagnostics import async_get_config_entry_diagnostics
-from custom_components.ausnz_disaster_watch.forecast_coordinator import WeatherSignalsCoordinator
+from custom_components.ausnz_disaster_watch.forecast_coordinator import (
+    EnsembleOutlookCoordinator,
+    WeatherSignalsCoordinator,
+)
 from custom_components.ausnz_disaster_watch.forecast_entity import (
+    ENSEMBLE_SENSORS,
     WEATHER_SENSORS,
+    EnsembleOutlookSensor,
     WeatherSignalSensor,
     WeatherThresholdBinarySensor,
 )
+from custom_components.ausnz_disaster_watch.geo_location import async_setup_entry as async_setup_geo
 from custom_components.ausnz_disaster_watch.models import CanonicalHazard, DisasterCameraItem, HazardType, WarningLevel
 from custom_components.ausnz_disaster_watch.providers.base import (
     MAX_RESPONSE_BYTES,
     BaseHazardProvider,
     ProviderUnavailableError,
+    async_read_response_bytes,
+    async_read_response_text,
     is_safe_public_url,
 )
 from custom_components.ausnz_disaster_watch.providers.cap import CapDocumentCache
@@ -446,3 +461,178 @@ async def test_forecast_entities_safe_when_coordinator_data_is_none(hass: HomeAs
     )
     assert binary.is_on is None
     assert binary.extra_state_attributes["forecast_maximum"] is None
+
+    ensemble_coord = EnsembleOutlookCoordinator(
+        hass, entry, OpenMeteoClient(async_get_clientsession(hass)), (-27.3, 152.9)
+    )
+    ensemble_coord.data = None  # type: ignore[assignment]
+    ensemble_sensor = EnsembleOutlookSensor(main, ensemble_coord, ENSEMBLE_SENSORS[0])
+    assert ensemble_sensor.native_value is None
+    assert ensemble_sensor.extra_state_attributes["threshold_mm_24h"] == ensemble_coord.threshold
+
+
+def test_url_edge_cases() -> None:
+    """Cover malformed IPv6, out-of-range port, non-string, and scheme-less public URL edge cases."""
+    assert is_safe_public_url("https://[invalid") is False
+    assert is_safe_public_url("https://example.com:0/") is False
+    assert is_safe_public_url("https://example.com:99999/") is False
+    assert normalise_dashboard_url("https://[invalid") is None
+    assert is_valid_dashboard_url(12345) is False
+    assert is_valid_dashboard_url("disaster.moretonbay.qld.gov.au") is True
+
+
+async def test_request_edge_cases_and_stream_limits(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    """Cover unsafe initial URL, invalid redirect, POST 302->GET, and streamed/text size caps."""
+    provider = _DummyProvider(hass, async_get_clientsession(hass), {})
+
+    with pytest.raises(aiohttp.ClientError, match="Refused unsafe URL"):
+        await provider.async_fetch_json("http://127.0.0.1/secret.json")
+
+    aioclient_mock.get("https://public.example.com/bad-redir", status=302, headers={})
+    with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(aiohttp.ClientError, match="redirects"):
+        await provider.async_fetch_json("https://public.example.com/bad-redir")
+
+    aioclient_mock.post(
+        "https://public.example.com/post-redir",
+        status=302,
+        headers={"Location": "https://public.example.com/final"},
+    )
+    aioclient_mock.get("https://public.example.com/final", json={"done": True})
+    assert await provider.async_post_json("https://public.example.com/post-redir", {"a": 1}, "test") == {"done": True}
+
+    # Streamed chunk limit exceeded (no Content-Length header)
+    aioclient_mock.get("https://public.example.com/stream", status=200, content=b"x" * 64)
+    async with async_get_clientsession(hass).get("https://public.example.com/stream") as resp:
+        with pytest.raises(ValueError, match="exceeds"):
+            await async_read_response_bytes(resp, max_bytes=32)
+
+    # Mock text fallback exceeding max_bytes
+    mock_resp = MagicMock()
+    mock_resp.headers = {}
+    mock_resp.content = None
+    mock_resp.text = AsyncMock(return_value="a" * 64)
+    with pytest.raises(ValueError, match="exceeds"):
+        await async_read_response_text(mock_resp, max_bytes=32)
+
+
+async def test_camera_redirects_and_unload_guards(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    """Camera follows safe redirects, rejects missing-Location redirects, and ignores post-unload syncs."""
+    jpeg = b"\xff\xd8\xff\xe0\x00\x10JFIF"
+    coordinator = MagicMock()
+    coordinator.entry = MockConfigEntry(domain=DOMAIN, data={})
+    coordinator.attribution = "Test"
+    coordinator.state_code = STATE_QLD
+    coordinator.combined_config = {}
+    coordinator.cameras = [
+        DisasterCameraItem(id="cam_ok", name="OK", image_url="https://cams.example.com/start.jpg"),
+        DisasterCameraItem(id="cam_bad", name="Bad", image_url="https://cams.example.com/no-loc.jpg"),
+    ]
+
+    aioclient_mock.get(
+        "https://cams.example.com/start.jpg",
+        status=302,
+        headers={"Location": "https://cdn.example.com/final.jpg"},
+    )
+    aioclient_mock.get("https://cdn.example.com/final.jpg", status=200, content=jpeg)
+    cam_ok = AustralianDisasterWatchCamera(coordinator, "cam_ok")
+    cam_ok.hass = hass
+    assert await cam_ok.async_camera_image() == jpeg
+
+    aioclient_mock.get("https://cams.example.com/no-loc.jpg", status=302, headers={})
+    cam_bad = AustralianDisasterWatchCamera(coordinator, "cam_bad")
+    cam_bad.hass = hass
+    assert await cam_bad.async_camera_image() is None
+
+    # Unload guard for camera and geo_location sync callbacks
+    entry = MockConfigEntry(domain=DOMAIN, data={CONF_STATE: STATE_QLD})
+    entry.add_to_hass(hass)
+    listeners: list[Any] = []
+    coord = MagicMock()
+    coord.entry = entry
+    coord.config_entry = entry
+    coord.cameras = []
+    coord.data = None
+    coord.last_update_success = False
+    coord.async_add_listener = lambda cb: (listeners.append(cb), lambda: None)[1]
+    entry.runtime_data = coord
+
+    unloads: list[Any] = []
+    orig_on_unload = entry.async_on_unload
+    entry.async_on_unload = lambda cb: (unloads.append(cb), orig_on_unload(cb))[1]  # type: ignore[method-assign]
+
+    await async_setup_camera(hass, entry, MagicMock())
+    await async_setup_geo(hass, entry, MagicMock())
+    for cb in unloads:
+        cb()
+    for cb in listeners:
+        cb()
+
+
+async def test_config_flow_dashboard_url_and_radius_validation(hass: HomeAssistant) -> None:
+    """Location, reconfigure, and settings steps reject invalid dashboard URLs and bad radius values."""
+    # Location step invalid dashboard URL
+    res = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    res = await hass.config_entries.flow.async_configure(
+        res["flow_id"],
+        {
+            CONF_STATE: STATE_QLD,
+            CONF_LOCATION_MODE: LOCATION_MODE_CUSTOM,
+            CONF_RADIUS: 50,
+            CONF_OVERRIDE_EMERGENCY: True,
+            CONF_EXCLUDE_HAZARD_REDUCTION: True,
+        },
+    )
+    res = await hass.config_entries.flow.async_configure(
+        res["flow_id"],
+        {
+            "preset_council": "custom",
+            CONF_LOCATION_NAME: "Home",
+            CONF_LATITUDE: -27.2,
+            CONF_LONGITUDE: 152.9,
+            CONF_COUNCIL_DASHBOARD_URL: "http://127.0.0.1:8123",
+        },
+    )
+    assert res["type"] is FlowResultType.FORM
+    assert res["errors"] == {CONF_COUNCIL_DASHBOARD_URL: "invalid_dashboard_url"}
+
+    # Reconfigure step invalid dashboard URL
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_STATE: STATE_QLD,
+            CONF_LOCATION_MODE: LOCATION_MODE_HOME,
+            CONF_LOCATION_NAME: "Home",
+            CONF_RADIUS: 50,
+            CONF_OVERRIDE_EMERGENCY: True,
+            CONF_EXCLUDE_HAZARD_REDUCTION: True,
+        },
+    )
+    entry.add_to_hass(hass)
+    reconf = await entry.start_reconfigure_flow(hass)
+    reconf = await hass.config_entries.flow.async_configure(
+        reconf["flow_id"],
+        {
+            CONF_STATE: STATE_QLD,
+            CONF_LOCATION_MODE: LOCATION_MODE_HOME,
+            CONF_LOCATION_NAME: "Home",
+            CONF_LATITUDE: -27.2,
+            CONF_LONGITUDE: 152.9,
+            CONF_RADIUS: 50,
+            CONF_OVERRIDE_EMERGENCY: True,
+            CONF_EXCLUDE_HAZARD_REDUCTION: True,
+            CONF_COUNCIL_DASHBOARD_URL: "http://10.0.0.1/internal",
+        },
+    )
+    assert reconf["type"] is FlowResultType.FORM
+    assert reconf["errors"] == {CONF_COUNCIL_DASHBOARD_URL: "invalid_dashboard_url"}
+
+    # Settings step invalid radius (non-numeric and out-of-range)
+    opt = await hass.config_entries.options.async_init(entry.entry_id)
+    opt = await hass.config_entries.options.async_configure(opt["flow_id"], {"next_step_id": "settings"})
+    flow_handler = hass.config_entries.options._progress[opt["flow_id"]]
+    bad_type = await flow_handler.async_step_settings({CONF_RADIUS: "not-a-number"})
+    assert bad_type["type"] is FlowResultType.FORM
+    assert bad_type["errors"] == {CONF_RADIUS: "invalid_config"}
+    out_of_range = await flow_handler.async_step_settings({CONF_RADIUS: 9999})
+    assert out_of_range["type"] is FlowResultType.FORM
+    assert out_of_range["errors"] == {CONF_RADIUS: "invalid_config"}
