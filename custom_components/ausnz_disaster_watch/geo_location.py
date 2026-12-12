@@ -82,11 +82,21 @@ async def async_setup_entry(
     registered_entities: dict[str, AustralianDisasterWatchGeolocationEvent] = {}
     entity_registry = er.async_get(hass)
     registry_cleaned = False
+    unloaded = False
+
+    @callback
+    def _mark_unloaded() -> None:
+        nonlocal unloaded
+        unloaded = True
+
+    entry.async_on_unload(_mark_unloaded)
 
     @callback
     def _sync_entities() -> None:
         """Dynamically add new incidents and remove expired ones on coordinator update."""
         nonlocal registry_cleaned
+        if unloaded:
+            return
         current_data = current_hazards(coordinator)
 
         # Events are transient: registry entries left behind by hazards that ended while Home
@@ -170,7 +180,8 @@ class AustralianDisasterWatchGeolocationEvent(CoordinatorEntity[AustralianDisast
     def source_is_fresh(self) -> bool:
         """Return whether absence from this incident's source is authoritative."""
         key = self._hazard.source_key
-        source = next((item for item in getattr(self.coordinator.data, "source_coverage", ()) if item.key == key), None)
+        coverage = getattr(self.coordinator.data, "source_coverage", ())
+        source = next((item for item in coverage if item.key == key), None)
         return source is not None and source.status == "ok"
 
     @property
@@ -234,12 +245,15 @@ class AustralianDisasterWatchGeolocationEvent(CoordinatorEntity[AustralianDisast
     def _nearest_camera(self) -> dict[str, Any] | None:
         """Return the nearest camera entity within NEAREST_CAMERA_KM of the hazard, or None (#70)."""
         best: tuple[float, str, str] | None = None
+        h_lat = self._hazard.latitude
+        h_lon = self._hazard.longitude
         for camera in self.coordinator.cameras:
             if camera.latitude is None or camera.longitude is None:
                 continue
-            distance = calculate_haversine_distance(
-                self._hazard.latitude, self._hazard.longitude, camera.latitude, camera.longitude
-            )
+            # Fast bounding-box reject before Haversine (5 km is <0.05° lat and <0.10° lon across AU/NZ)
+            if abs(camera.latitude - h_lat) > 0.06 or abs(camera.longitude - h_lon) > 0.12:
+                continue
+            distance = calculate_haversine_distance(h_lat, h_lon, camera.latitude, camera.longitude)
             if distance <= NEAREST_CAMERA_KM and (best is None or distance < best[0]):
                 best = (distance, camera.id, camera.name)
         if best is None or self.hass is None:

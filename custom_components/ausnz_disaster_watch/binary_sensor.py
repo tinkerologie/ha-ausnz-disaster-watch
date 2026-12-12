@@ -281,7 +281,7 @@ class FloodedRoadNearbyBinarySensor(AustralianDisasterWatchEntity, BinarySensorE
     @property
     def is_on(self) -> bool:
         """Return True if any flooded road is reported nearby."""
-        return bool(self._flooded)
+        return any(item.is_flooding for item in self.coordinator.road_closures)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

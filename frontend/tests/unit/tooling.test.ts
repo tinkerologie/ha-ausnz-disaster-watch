@@ -31,6 +31,10 @@ describe("lint:modern (#42)", () => {
     ['<ha-md-list-item type="button">', "removed-2026-11"],
     ["</ha-md-list>", "removed-2026-11"],
     ["<ha-formfield .label=${x}>", "removed-2026-11"],
+    ["<ha-list>", "removed-2026-12"],
+    ["<ha-list-item>", "removed-2026-12"],
+    ["<ha-check-list-item>", "removed-2026-12"],
+    ["<ha-radio-list-item>", "removed-2026-12"],
     ["--md-list-item-leading-space: 0;", "md-vars"],
     ["--md-assist-chip-outline-color: x;", "md-vars"],
   ])("flags %s", (text, rule) => {

@@ -2,7 +2,7 @@ import { css, html, nothing, type PropertyValues, type TemplateResult } from "li
 
 import { alert, empty, header } from "../components/render";
 import { KEY } from "../const";
-import { stateFor } from "../ha/entities";
+import { entityIdFor, resolveDevice, stateFor } from "../ha/entities";
 import { formatDateTime, formatNumber, isUnavailable, numberAttr, stringAttr } from "../ha/format";
 import { t } from "../localize/localize";
 import type { HomeAssistant, LovelaceConfigForm } from "../types";
@@ -58,6 +58,11 @@ export class CycloneTrackerCard extends MapCard {
 
   protected override entityKeys() {
     return [KEY.cycloneTracker];
+  }
+
+  override trackedEntityIds(hass: HomeAssistant): string[] {
+    const id = entityIdFor(hass, resolveDevice(hass, this._config?.device), KEY.cycloneTracker);
+    return id ? [id] : [];
   }
 
   static override getConfigForm(): LovelaceConfigForm {

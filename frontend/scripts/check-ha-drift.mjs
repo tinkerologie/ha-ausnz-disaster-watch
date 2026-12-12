@@ -81,7 +81,15 @@ for (const frontend of frontends) {
 
   const missing = [];
   for (const token of tokens) if (!corpus.includes(token)) missing.push(`token ${token}`);
-  for (const tag of elements) if (!corpus.includes(`"${tag}"`)) missing.push(`element <${tag}>`);
+  for (const tag of elements) {
+    // Match custom element registrations (e.g. customElements.define("ha-...") or Lit decorator ("ha-...")),
+    // ignoring marker attributes like setAttribute("ha-list", "") left after an element is removed.
+    const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const defined = new RegExp(`(?<!Attribute|querySelector|querySelectorAll|closest|matches)\\(["']${escaped}["'][,)]`).test(
+      corpus,
+    );
+    if (!defined) missing.push(`element <${tag}>`);
+  }
 
   if (missing.length) {
     console.error(`lint:drift: not found in ${frontend}:\n  ${missing.join("\n  ")}`);

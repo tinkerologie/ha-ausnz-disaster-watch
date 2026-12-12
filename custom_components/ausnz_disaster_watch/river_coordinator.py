@@ -7,6 +7,11 @@ from typing import TYPE_CHECKING
 
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+try:
+    from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable
+except ImportError:  # Home Assistant < 2026.12
+    UpdateFailedUnreachable = UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
@@ -53,5 +58,5 @@ class RiverGaugeCoordinator(DataUpdateCoordinator[dict[str, GaugeReading]]):
             if (reading := previous.get(key)) is not None and reading.observed_at >= cutoff:
                 readings[key] = reading
         if self.sites and len(failed) == len(self.sites) and not readings:
-            raise UpdateFailed(translation_domain=DOMAIN, translation_key="river_gauges_unavailable")
+            raise UpdateFailedUnreachable(translation_domain=DOMAIN, translation_key="river_gauges_unavailable")
         return readings

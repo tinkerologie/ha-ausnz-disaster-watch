@@ -37,6 +37,7 @@ import defusedxml.ElementTree as ET
 from yarl import URL
 
 from .const import STATE_ACT, STATE_NSW, STATE_NZ, STATE_QLD
+from .providers.base import async_read_response_json, async_read_response_text
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -284,8 +285,8 @@ async def _async_get(session: aiohttp.ClientSession, url: URL, *, as_json: bool)
         async with session.get(url, headers=_HEADERS, timeout=_TIMEOUT) as resp:
             resp.raise_for_status()
             if as_json:
-                return await resp.json(content_type=None)
-            return await resp.text()
+                return await async_read_response_json(resp)
+            return await async_read_response_text(resp)
     except (aiohttp.ClientError, TimeoutError, ValueError) as err:
         raise RiverSourceError(f"{url.host} unavailable: {err}") from err
 
@@ -440,7 +441,7 @@ def parse_hilltop_sites(source: str, text: str) -> list[GaugeSite]:
     """Return the sites with coordinates from a ``SiteList`` response."""
     try:
         root = ET.fromstring(text)
-    except ET.ParseError as err:
+    except (ET.ParseError, ValueError) as err:
         raise RiverSourceError(f"{source} returned an invalid site list: {err}") from err
     if root.tag != "HilltopServer":
         raise RiverSourceError(f"{source} returned an unexpected document <{root.tag}>")
@@ -464,7 +465,7 @@ def parse_hilltop_data(source: str, text: str) -> list[tuple[datetime, float]]:
     """
     try:
         root = ET.fromstring(text)
-    except ET.ParseError as err:
+    except (ET.ParseError, ValueError) as err:
         raise RiverSourceError(f"{source} returned invalid data: {err}") from err
     if root.tag == "HilltopServer" and root.find("Error") is not None:
         return []

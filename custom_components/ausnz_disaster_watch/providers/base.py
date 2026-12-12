@@ -4,16 +4,18 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 import asyncio
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 import contextlib
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone, tzinfo
 from email.utils import parsedate_to_datetime
 import hashlib
+import ipaddress
+import json
 import logging
 import re
 from typing import TYPE_CHECKING, Any, ClassVar
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urljoin, urlsplit
 
 import aiohttp
 
@@ -125,6 +127,100 @@ ARCGIS_MAX_PAGES = 5
 DEFAULT_TIMEOUT = aiohttp.ClientTimeout(total=30)
 MAX_RETRIES = 3
 INITIAL_BACKOFF = 1.0
+MAX_RESPONSE_BYTES = 16 * 1024 * 1024
+MAX_REDIRECTS = 5
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+_BLOCKED_HOSTS = frozenset({"localhost", "metadata", "metadata.google.internal", "host.docker.internal"})
+_BLOCKED_HOST_SUFFIXES = (".localhost", ".local", ".internal", ".lan", ".home.arpa")
+_SENSITIVE_REDIRECT_HEADERS = frozenset({"authorization", "proxy-authorization", "cookie", "keyid", "x-api-key"})
+
+
+class _UnsafeUrlError(aiohttp.ClientError):
+    """Raised when a URL or redirect target fails public-URL safety validation (never retried)."""
+
+
+def is_safe_public_url(url: str, *, allow_http: bool = False, require_fqdn: bool = False) -> bool:
+    """Return True if ``url`` targets a public HTTP(S) host (blocks SSRF to local/private networks)."""
+    if not isinstance(url, str) or not url or any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in url):
+        return False
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return False
+    allowed_schemes = ("https", "http") if allow_http else ("https",)
+    if parts.scheme.lower() not in allowed_schemes:
+        return False
+    if parts.username is not None or parts.password is not None:
+        return False
+    if port is not None and not 1 <= port <= 65535:
+        return False
+    host = (parts.hostname or "").lower().rstrip(".")
+    if not host or host in _BLOCKED_HOSTS or host.endswith(_BLOCKED_HOST_SUFFIXES):
+        return False
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return "." in host if require_fqdn else True
+    return ip.is_global and not ip.is_multicast
+
+
+def _resolve_redirect_target(current_url: str, resp: Any, redirect_hop: int) -> str:
+    """Validate and resolve an HTTP redirect target URL, raising on invalid/unsafe targets."""
+    location = resp.headers.get("Location") if isinstance(resp.headers, Mapping) else None
+    if not isinstance(location, str) or not location or redirect_hop >= MAX_REDIRECTS:
+        raise aiohttp.ClientError(f"Invalid or excessive redirects from {current_url}")
+    target = urljoin(current_url, location)
+    if not is_safe_public_url(target, allow_http=True):
+        raise _UnsafeUrlError(f"Refused unsafe redirect target: {target}")
+    return target
+
+
+def _url_origin(url: str) -> tuple[str, str, int]:
+    """Return ``(scheme, host, port)`` for cross-origin redirect checks."""
+    parts = urlsplit(url)
+    scheme = parts.scheme.lower()
+    host = (parts.hostname or "").lower().rstrip(".")
+    port = parts.port or (443 if scheme == "https" else 80)
+    return scheme, host, port
+
+
+async def async_read_response_bytes(resp: Any, *, max_bytes: int = MAX_RESPONSE_BYTES) -> bytes | None:
+    """Read a real aiohttp response body up to ``max_bytes``; return None for non-stream test mocks."""
+    headers = getattr(resp, "headers", None)
+    length = headers.get("Content-Length", "") if isinstance(headers, Mapping) else ""
+    if isinstance(length, str) and length.isdigit() and int(length) > max_bytes:
+        raise ValueError(f"Response Content-Length {length} exceeds {max_bytes} bytes")
+    content = getattr(resp, "content", None)
+    if not isinstance(content, aiohttp.StreamReader):
+        return None
+    body = bytearray()
+    async for chunk in content.iter_chunked(64 * 1024):
+        body += chunk
+        if len(body) > max_bytes:
+            raise ValueError(f"Response body exceeds {max_bytes} bytes")
+    return bytes(body)
+
+
+async def async_read_response_text(resp: Any, *, max_bytes: int = MAX_RESPONSE_BYTES) -> str:
+    """Read a response body as text, enforcing ``max_bytes``."""
+    raw = await async_read_response_bytes(resp, max_bytes=max_bytes)
+    if raw is not None:
+        charset = getattr(resp, "charset", None) or "utf-8"
+        return raw.decode(charset, errors="replace")
+    text = await resp.text()
+    if isinstance(text, str) and len(text.encode("utf-8", errors="ignore")) > max_bytes:
+        raise ValueError(f"Response body exceeds {max_bytes} bytes")
+    return text
+
+
+async def async_read_response_json(resp: Any, *, max_bytes: int = MAX_RESPONSE_BYTES) -> Any:
+    """Read and decode a JSON response body, enforcing ``max_bytes``."""
+    raw = await async_read_response_bytes(resp, max_bytes=max_bytes)
+    if raw is not None:
+        charset = getattr(resp, "charset", None) or "utf-8"
+        return json.loads(raw.decode(charset, errors="replace"))
+    return await resp.json(content_type=None)
 
 
 class FeedCache[T]:
@@ -239,12 +335,12 @@ class BaseHazardProvider(ABC):
         Each source is ``(label, fetch, parse)``. A source fails when fetch or parse raises
         ProviderUnavailableError. Raises ProviderUnavailableError only if every source failed.
         """
-        hazards: list[CanonicalHazard] = []
-        failures: list[str] = []
-        coverage: list[SourceCoverage] = []
+        source_list = list(sources)
         provider = type(self).__name__
-        succeeded = 0
-        for label, fetch, parse in sources:
+
+        async def _collect_one(
+            label: str, fetch: Callable[[], Awaitable[Any]], parse: Callable[[Any], list[CanonicalHazard]]
+        ) -> tuple[str, list[CanonicalHazard] | None, str | None]:
             try:
                 payload = await fetch()
                 try:
@@ -253,8 +349,19 @@ class BaseHazardProvider(ABC):
                     # A structurally broken document fails this source only, not the others
                     raise ProviderUnavailableError(f"{label} returned a malformed payload: {err}") from err
             except ProviderUnavailableError as err:
-                _LOGGER.debug("%s source failed: %s", label, err)
-                failures.append(str(err))
+                return label, None, str(err)
+            return label, parsed, None
+
+        collected = await asyncio.gather(*(_collect_one(label, fetch, parse) for label, fetch, parse in source_list))
+
+        hazards: list[CanonicalHazard] = []
+        failures: list[str] = []
+        coverage: list[SourceCoverage] = []
+        succeeded = 0
+        for label, parsed, error in collected:
+            if error is not None or parsed is None:
+                _LOGGER.debug("%s source failed: %s", label, error)
+                failures.append(error or f"{label} failed")
                 cached = self._last_good_sources.get(label)
                 last = cached[0] if cached is not None else None
                 stale = cached is not None and dt_util.utcnow() - cached[0] <= LAST_GOOD_MAX_AGE
@@ -435,6 +542,9 @@ class BaseHazardProvider(ABC):
 
         A ``json_body`` makes the request a POST with that JSON payload; otherwise it is a GET.
         """
+        if not is_safe_public_url(url, allow_http=True):
+            raise _UnsafeUrlError(f"Refused unsafe URL: {url}")
+
         req_headers = {
             "User-Agent": "HomeAssistant-AusNZDisasterWatch/1.0",
             "Accept": accept,
@@ -446,30 +556,54 @@ class BaseHazardProvider(ABC):
 
         for attempt in range(1, MAX_RETRIES + 1):
             try:
-                request = (
-                    self.session.get(url, headers=req_headers, timeout=DEFAULT_TIMEOUT)
-                    if json_body is None
-                    else self.session.post(url, headers=req_headers, timeout=DEFAULT_TIMEOUT, json=json_body)
-                )
-                async with request as resp:
-                    if resp.status == 200:
-                        if is_json:
-                            return await resp.json(content_type=None)
-                        return await resp.text()
-                    if resp.status in (429, 500, 502, 503, 504):
-                        _LOGGER.debug(
-                            "Transient HTTP %s from %s (attempt %s/%s). Retrying in %ss...",
-                            resp.status,
-                            url,
-                            attempt,
-                            MAX_RETRIES,
-                            backoff,
+                current_url = url
+                current_headers = dict(req_headers)
+                current_body = json_body
+                for redirect_hop in range(MAX_REDIRECTS + 1):
+                    request = (
+                        self.session.get(
+                            current_url, headers=current_headers, timeout=DEFAULT_TIMEOUT, allow_redirects=False
                         )
-                        if attempt < MAX_RETRIES:
-                            await asyncio.sleep(backoff)
-                            backoff *= 2
+                        if current_body is None
+                        else self.session.post(
+                            current_url,
+                            headers=current_headers,
+                            timeout=DEFAULT_TIMEOUT,
+                            json=current_body,
+                            allow_redirects=False,
+                        )
+                    )
+                    async with request as resp:
+                        if resp.status == 200:
+                            if is_json:
+                                return await async_read_response_json(resp)
+                            return await async_read_response_text(resp)
+                        if resp.status in _REDIRECT_STATUSES:
+                            target = _resolve_redirect_target(current_url, resp, redirect_hop)
+                            if _url_origin(target) != _url_origin(current_url):
+                                current_headers = {
+                                    k: v
+                                    for k, v in current_headers.items()
+                                    if k.lower() not in _SENSITIVE_REDIRECT_HEADERS
+                                }
+                            if resp.status == 303 or (resp.status in (301, 302) and current_body is not None):
+                                current_body = None
+                            current_url = target
                             continue
-                    resp.raise_for_status()
+                        if resp.status in (429, 500, 502, 503, 504):
+                            _LOGGER.debug(
+                                "Transient HTTP %s from %s (attempt %s/%s). Retrying in %ss...",
+                                resp.status,
+                                current_url,
+                                attempt,
+                                MAX_RETRIES,
+                                backoff,
+                            )
+                            if attempt < MAX_RETRIES:
+                                await asyncio.sleep(backoff)
+                                backoff *= 2
+                                break
+                        resp.raise_for_status()
             except aiohttp.ClientResponseError as err:
                 if err.status not in (429, 500, 502, 503, 504) or attempt >= MAX_RETRIES:
                     raise
@@ -484,6 +618,8 @@ class BaseHazardProvider(ABC):
                 await asyncio.sleep(backoff)
                 backoff *= 2
 
+            except _UnsafeUrlError:
+                raise
             except (TimeoutError, aiohttp.ClientError) as err:
                 _LOGGER.debug(
                     "Network error fetching %s (attempt %s/%s): %s",

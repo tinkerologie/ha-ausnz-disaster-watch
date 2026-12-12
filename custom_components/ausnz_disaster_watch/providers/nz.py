@@ -31,6 +31,7 @@ from custom_components.ausnz_disaster_watch.models import (
     WeatherWarningItem,
 )
 from homeassistant.util import dt as dt_util
+from homeassistant.util.hass_dict import HassKey
 
 from .base import MALFORMED_ITEM_ERRORS, BaseHazardProvider, ProviderUnavailableError, stable_id
 from .cap import (
@@ -69,7 +70,7 @@ NEMA_WEB_URL = "https://www.civildefence.govt.nz"
 # MetService CAP Code of Practice: poll no more often than every two minutes (#62)
 METSERVICE_MIN_POLL_INTERVAL = timedelta(minutes=2)
 # hass.data key of the MetService poll state shared by every NZ entry (survives entry reloads)
-METSERVICE_SHARED_KEY = "ausnz_disaster_watch_metservice"
+METSERVICE_SHARED_KEY: HassKey[MetServiceShared] = HassKey("ausnz_disaster_watch_metservice")
 
 
 @dataclass(slots=True)
@@ -283,9 +284,12 @@ class NZHazardProvider(BaseHazardProvider):
         return hazards
 
     async def _async_fetch_quakes(self) -> tuple[list[GeoNetQuakeEntry], dict[str, CapAlert]]:
-        """Fetch GeoNet quakes, plus the CAP alerts GeoNet has issued for some of them (keyed by publicID)."""
-        entries = await async_feed_entries(self._quake_feed, "GeoNet quakes")
-        return entries, await self._async_geonet_cap_alerts()
+        """Fetch GeoNet quakes and their CAP alerts concurrently (keyed by publicID)."""
+        entries, alerts = await asyncio.gather(
+            async_feed_entries(self._quake_feed, "GeoNet quakes"),
+            self._async_geonet_cap_alerts(),
+        )
+        return entries, alerts
 
     async def _async_geonet_cap_alerts(self) -> dict[str, CapAlert]:
         """Return current GeoNet quake CAP alerts by publicID.

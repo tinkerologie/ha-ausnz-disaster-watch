@@ -82,6 +82,10 @@ export class StatusCard extends DisasterCard {
   // Filtered to the council, the headline is worked out from the incidents
   protected override readonly usesIncidents = true;
 
+  protected override tracksIncidents(): boolean {
+    return this._config?.area === "council";
+  }
+
   protected override entityKeys() {
     return [
       KEY.highestWarningLevel,

@@ -2,4 +2,4 @@
 # The official plugin and Core must match. Install with script/setup/bootstrap.
 # The plugin provides Syrupy. Keep pytest's separate respx plugin disabled.
 # Use only one Home Assistant test plugin in the virtual environment.
-pytest-homeassistant==2026.11.1
+pytest-homeassistant==2026.12.2

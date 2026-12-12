@@ -80,7 +80,16 @@ export function refreshMapTilesToken(): Promise<void> {
 /** Leaflet bakes the URL template at layer creation, so layers subscribe to new tokens. */
 export function subscribeMapTilesToken(listener: (token: string) => void): () => void {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) {
+      if (interval) clearInterval(interval);
+      interval = undefined;
+      watched?.removeEventListener?.("ready", onReady);
+      watched = undefined;
+      active = undefined;
+    }
+  };
 }
 
 /** Test hook. */
@@ -89,6 +98,7 @@ export function resetMapTiles(): void {
   acquiring = undefined;
   if (interval) clearInterval(interval);
   interval = undefined;
+  watched?.removeEventListener?.("ready", onReady);
   watched = undefined;
   active = undefined;
   listeners.clear();

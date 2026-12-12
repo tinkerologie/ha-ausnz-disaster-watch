@@ -7,6 +7,11 @@ from typing import TYPE_CHECKING
 
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+try:
+    from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable
+except ImportError:  # Home Assistant < 2026.12
+    UpdateFailedUnreachable = UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
@@ -75,5 +80,7 @@ class DamStorageCoordinator(DataUpdateCoordinator[dict[str, StorageReading]]):
             if (reading := merge_operator(site, bom.get(site.key), operators.get(site.key))) is not None:
                 readings[site.key] = reading
         if error is not None and not readings:
-            raise UpdateFailed(translation_domain=DOMAIN, translation_key="dam_storages_unavailable") from error
+            raise UpdateFailedUnreachable(
+                translation_domain=DOMAIN, translation_key="dam_storages_unavailable"
+            ) from error
         return readings

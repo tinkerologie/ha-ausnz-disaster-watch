@@ -40,7 +40,8 @@ export interface DeviceRegistryEntry {
   id: string;
   name?: string | null;
   name_by_user?: string | null;
-  config_entries: string[];
+  config_entry_id?: string | null;
+  config_entries?: string[];
   identifiers?: [string, string][];
 }
 

@@ -21,7 +21,7 @@ import defusedxml.ElementTree as ET
 
 from custom_components.ausnz_disaster_watch.models import SourceGeometry
 
-from .base import BaseHazardProvider, ProviderUnavailableError
+from .base import BaseHazardProvider, ProviderUnavailableError, is_safe_public_url
 
 if TYPE_CHECKING:
     from xml.etree.ElementTree import Element
@@ -257,7 +257,9 @@ class CapDocumentCache:
 
         async def load(payload: T, key: str, url: str) -> tuple[T, CapAlert] | None:
             if key not in self._documents:
-                if not url:
+                if not url or not is_safe_public_url(url, allow_http=True):
+                    if url:
+                        _LOGGER.debug("%s rejected unsafe URL %s", self._label, url)
                     return None
                 async with semaphore:
                     try:

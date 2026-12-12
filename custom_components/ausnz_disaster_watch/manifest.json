@@ -6,6 +6,9 @@
     "http",
     "lovelace"
   ],
+  "categories": [
+    "weather_alerts.public_warnings"
+  ],
   "codeowners": [
     "@ruaan-deysel"
   ],

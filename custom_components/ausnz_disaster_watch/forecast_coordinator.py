@@ -19,6 +19,11 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+try:
+    from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable
+except ImportError:  # Home Assistant < 2026.12
+    UpdateFailedUnreachable = UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -148,7 +153,7 @@ class OpenMeteoCoordinator[DataT](DataUpdateCoordinator[DataT]):
             data = await self._async_fetch()
         except OpenMeteoError as err:
             self.update_interval = min(FORECAST_RETRY_INTERVAL, self._interval)
-            raise UpdateFailed(
+            raise UpdateFailedUnreachable(
                 translation_domain=DOMAIN,
                 translation_key="forecast_unavailable",
                 translation_placeholders={"feature": self.feature, "error": str(err)},
