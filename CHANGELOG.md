@@ -6,6 +6,8 @@ Versions follow Home Assistant's scheme, `YEAR.MONTH.PATCH` (for example `2026.1
 
 ## [Unreleased]
 
+## [2026.12.1] - 2026-12-16
+
 ### Changed
 
 - Updated Bureau of Meteorology (`BoMHazardProvider`) to fetch coordinate-scoped weather warnings from `api.bom.gov.au/apikey/v1` (`/warnings/list` with cached `/warnings/warning/{id}` area enrichment, 2-decimal `ROUND_DOWN` coordinate formatting, and cancellation/expiry filtering), keeping WMO SWIC CAP RSS as an automatic fallback and reporting the active BoM channel in diagnostics and attribution (#178).
