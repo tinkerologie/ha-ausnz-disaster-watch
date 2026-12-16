@@ -1,21 +1,26 @@
-"""Bureau of Meteorology (BoM) weather warnings via the WMO CAP syndication of BoM's CAP feed.
+"""Bureau of Meteorology (BoM) weather warnings via ``api.bom.gov.au/apikey/v1`` with WMO CAP fallback.
 
-The WMO RSS feed is a rolling archive (~500 messages over ~10 days) of every CAP message BoM
-issued, including superseded and cancelled ones. Each RSS item only points at its CAP 1.2
-document, which holds the lifecycle (``msgType``, ``references``, ``expires``) and area.
-This provider keeps the newest message per BoM product (e.g. ``IDQ21033``), drops cancelled,
-expired and non-``Actual`` messages, and never places a warning at the user's location (#10).
+Primary channel: BoM's coordinate-scoped JSON warnings API (``api.bom.gov.au/apikey/v1/warnings/list``),
+which returns only active warnings affecting the configured location. Because these warnings carry no
+polygon geometry, they are exposed as Weather Warnings, not as Located Hazards (#10).
 
-BoM CAP documents currently identify their area only by AMOC area codes (no polygons), so
-warnings without geometry are exposed as weather warnings, not as located hazards.
+Fallback channel: the WMO SWIC CAP RSS syndication of BoM's CAP 1.2 feed, used automatically if
+``apikey/v1`` fails (including Akamai WAF HTML 404 blocks) or when no coordinates are configured.
 """
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import ROUND_DOWN, Decimal
+import html
 import logging
+import math
 import re
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 
 import defusedxml.ElementTree as ET
 
@@ -29,7 +34,7 @@ from custom_components.ausnz_disaster_watch.models import (
 )
 from homeassistant.util import dt as dt_util
 
-from .base import MALFORMED_ITEM_ERRORS, BaseHazardProvider, ProviderUnavailableError, stable_id
+from .base import MALFORMED_ITEM_ERRORS, BaseHazardProvider, ProviderUnavailableError, as_float, stable_id
 from .cap import (
     CapAlert,
     CapDocumentCache,
@@ -41,6 +46,7 @@ from .cap import (
     superseded_alerts,
 )
 from .geometry import rings_from_cap_areas, simplify_area
+from .sources import DATA_SOURCES, DataSource, sources_for_provider
 from .tsunami import jatwc_products
 
 if TYPE_CHECKING:
@@ -48,11 +54,16 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
+BOM_API_BASE_URL = "https://api.bom.gov.au/apikey/v1"
 BOM_WMO_FEED_URL = "https://severeweather.wmo.int/v2/cap-alerts/au-bom-en/rss.xml"
-BOM_WARNINGS_PAGE = "https://www.bom.gov.au/australia/warnings"
+BOM_WARNINGS_PAGE = "https://www.bom.gov.au/weather-and-climate/warnings-and-alerts"
 _EPOCH = datetime.min.replace(tzinfo=UTC)
 
 _PRODUCT_RE = re.compile(r"\bID[A-Z]\d{5}\b")
+_WARNING_ID_RE = re.compile(r"^ID[A-Z]\d{5}$")
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_MAX_DETAIL_CONCURRENCY = 5
+_MAX_DETAIL_FETCHES = 20
 
 # BoM product prefix per jurisdiction. ACT warnings are issued under the NSW prefix.
 STATE_PRODUCT_PREFIXES: dict[str, tuple[str, ...]] = {
@@ -74,6 +85,20 @@ _SEVERITY_LEVELS = {
 }
 
 
+@dataclass(frozen=True, slots=True)
+class _ApiWarningEntry:
+    """Validated warning record parsed from ``/warnings/list``."""
+
+    warning_id: str
+    issue_raw: str
+    title: str
+    issued: datetime | None
+    expires: datetime | None
+    area_summary: str
+    sub_title: str
+    link: str
+
+
 class BoMHazardProvider(BaseHazardProvider):
     """Provider for Bureau of Meteorology (BoM) weather warnings."""
 
@@ -81,9 +106,20 @@ class BoMHazardProvider(BaseHazardProvider):
         """Initialise the provider with a CAP document cache that persists across polls."""
         super().__init__(*args, **kwargs)
         self._cap_documents = CapDocumentCache("BoM CAP document")
+        # Cached active area_summary per (warning_id, issue_datetime_utc) for apikey/v1 detail fetches
+        self._detail_areas: dict[tuple[str, str], str | None] = {}
         # Unlocated warnings from the last successful poll, with each alert's expiry
         self._weather_warnings: list[tuple[datetime | None, WeatherWarningItem]] = []
         self._weather_warnings_at: datetime | None = None
+        # Register key of the channel that served the latest successful poll ("bom_api" or "bom_wmo")
+        self._last_source: str | None = None
+
+    @property
+    def data_sources(self) -> tuple[DataSource, ...]:
+        """Return the active BoM channel from the latest poll, or both channels before first poll."""
+        if self._last_source is not None and self._last_source in DATA_SOURCES:
+            return (DATA_SOURCES[self._last_source],)
+        return sources_for_provider(type(self).__name__)
 
     @property
     def state_code(self) -> str:
@@ -91,7 +127,122 @@ class BoMHazardProvider(BaseHazardProvider):
         return str(self.config.get("state", "ALL")).upper()
 
     async def async_fetch_hazards(self) -> list[CanonicalHazard]:
-        """Fetch current BoM warnings; located ones become hazards, the rest weather warnings."""
+        """Fetch current BoM warnings via ``apikey/v1``, falling back to WMO CAP RSS."""
+        coords = self._valid_coordinates()
+        if coords is not None and self.state_code != "ALL":
+            try:
+                await self._async_fetch_apikey_warnings(*coords)
+            except ProviderUnavailableError as err:
+                _LOGGER.debug("BoM apikey/v1 warnings unavailable, falling back to WMO CAP: %s", err)
+            else:
+                return []
+        return await self._async_fetch_wmo_cap()
+
+    def _valid_coordinates(self) -> tuple[float, float] | None:
+        """Return ``(lat, lon)`` when configured coordinates are valid WGS84 numbers."""
+        lat, lon = as_float(self.config.get("latitude")), as_float(self.config.get("longitude"))
+        if (
+            lat is None
+            or lon is None
+            or not (math.isfinite(lat) and math.isfinite(lon))
+            or not (-90.0 <= lat <= 90.0)
+            or not (-180.0 <= lon <= 180.0)
+        ):
+            return None
+        return lat, lon
+
+    async def _async_fetch_apikey_warnings(self, lat: float, lon: float) -> None:
+        """Fetch coordinate-scoped Weather Warnings from ``api.bom.gov.au/apikey/v1``."""
+        area_code = _warning_area_code(lat, lon)
+        url = f"{BOM_API_BASE_URL}/warnings/list?area_type=coordinate&area_code={area_code}"
+        payload = self.require_dict(
+            await self.async_fetch_feed_json(url, "BoM warnings API", headers={"Accept": "application/json"}),
+            "BoM warnings API",
+        )
+        raw_warnings = self.require_list(payload, "warnings", "BoM warnings API")
+        now = dt_util.utcnow()
+        active_entries: list[_ApiWarningEntry] = []
+        for entry in raw_warnings:
+            if not isinstance(entry, Mapping) or _is_cancelled_warning(entry):
+                continue
+            title = _clean_text(entry.get("title"))
+            if not title:
+                continue
+            issue_raw = _clean_text(entry.get("issue_datetime_utc"))
+            issued = self.parse_datetime(issue_raw)
+            expires = self.parse_datetime(_clean_text(entry.get("expires_datetime_utc")))
+            if expires is not None and expires <= now:
+                continue
+            active_entries.append(
+                _ApiWarningEntry(
+                    warning_id=_clean_text(entry.get("id")),
+                    issue_raw=issue_raw,
+                    title=title,
+                    issued=issued,
+                    expires=expires,
+                    area_summary=_clean_text(entry.get("area_summary")),
+                    sub_title=_clean_text(entry.get("sub_title")),
+                    link=_bom_link(entry.get("link_details")),
+                )
+            )
+
+        detail_keys = {
+            (item.warning_id, item.issue_raw)
+            for item in active_entries
+            if not item.area_summary and _WARNING_ID_RE.fullmatch(item.warning_id)
+        }
+        self._detail_areas = {key: value for key, value in self._detail_areas.items() if key in detail_keys}
+        missing = sorted(key for key in detail_keys if key not in self._detail_areas)[:_MAX_DETAIL_FETCHES]
+        if missing:
+            await self._async_fetch_detail_areas(missing)
+
+        weather_warnings: list[tuple[datetime | None, WeatherWarningItem]] = []
+        for item in active_entries:
+            detail_area = self._detail_areas.get((item.warning_id, item.issue_raw)) if not item.area_summary else None
+            locations = item.area_summary or detail_area or item.sub_title or None
+            weather_warnings.append(
+                (
+                    item.expires,
+                    WeatherWarningItem(
+                        title=item.title,
+                        link=item.link,
+                        locations=locations,
+                        pub_date=item.issued,
+                    ),
+                )
+            )
+        self._weather_warnings = weather_warnings
+        self._weather_warnings_at = now
+        self._last_source = "bom_api"
+
+    async def _async_fetch_detail_areas(self, keys: list[tuple[str, str]]) -> None:
+        """Fetch and cache active area summaries from ``/warnings/warning/{id}``."""
+        semaphore = asyncio.Semaphore(_MAX_DETAIL_CONCURRENCY)
+
+        async def _fetch_one(key: tuple[str, str]) -> tuple[tuple[str, str], str | None] | None:
+            warning_id, _ = key
+            url = f"{BOM_API_BASE_URL}/warnings/warning/{warning_id}"
+            async with semaphore:
+                try:
+                    payload = await self.async_fetch_feed_json(
+                        url, "BoM warning detail API", headers={"Accept": "application/json"}
+                    )
+                except ProviderUnavailableError as err:
+                    _LOGGER.debug("BoM warning detail %s unavailable: %s", warning_id, err)
+                    return None
+            if not isinstance(payload, Mapping) or not isinstance(warning := payload.get("warning"), Mapping):
+                _LOGGER.debug("BoM warning detail %s returned unexpected payload shape", warning_id)
+                return None
+            return key, _extract_detail_areas(warning)
+
+        results = await asyncio.gather(*(_fetch_one(key) for key in keys))
+        for result in results:
+            if result is not None:
+                key, areas = result
+                self._detail_areas[key] = areas
+
+    async def _async_fetch_wmo_cap(self) -> list[CanonicalHazard]:
+        """Fetch current BoM warnings via the WMO SWIC CAP RSS feed."""
         xml_text = await self.async_fetch_feed_text(BOM_WMO_FEED_URL, "BoM CAP feed")
         try:
             root = ET.fromstring(xml_text)
@@ -122,6 +273,7 @@ class BoMHazardProvider(BaseHazardProvider):
                 _LOGGER.debug("Skipping malformed BoM item %s: %s", product_id, err)
         self._weather_warnings = weather_warnings
         self._weather_warnings_at = now
+        self._last_source = "bom_wmo"
         return hazards
 
     async def async_fetch_weather_warnings(self) -> list[WeatherWarningItem]:
@@ -183,7 +335,7 @@ class BoMHazardProvider(BaseHazardProvider):
         """Return a located hazard, or None if the alert has no area geometry."""
         if not alert.has_geometry:
             return None
-        lat, lon = _float(self.config.get("latitude")), _float(self.config.get("longitude"))
+        lat, lon = as_float(self.config.get("latitude")), as_float(self.config.get("longitude"))
         location = representative_point(alert.areas, lat, lon)
         if location is None:  # pragma: no cover - has_geometry guarantees a shape
             return None
@@ -258,15 +410,82 @@ def _warning_level(title: str, alert: CapAlert) -> WarningLevel:
     return level
 
 
+def _validated_bom_url(raw: Any) -> str | None:
+    """Return an HTTPS ``www.bom.gov.au`` URL when valid and credential-free, else None."""
+    if not isinstance(raw, str):
+        return None
+    candidate = raw.strip()
+    try:
+        parts = urlsplit(candidate)
+    except ValueError:
+        return None
+    if (
+        parts.scheme in ("http", "https")
+        and (parts.hostname or "").lower() == "www.bom.gov.au"
+        and parts.username is None
+        and parts.password is None
+    ):
+        return parts._replace(scheme="https").geturl() if parts.scheme == "http" else candidate
+    return None
+
+
+def _bom_link(raw: Any) -> str:
+    """Return a validated ``www.bom.gov.au`` HTTPS URL, else the canonical BoM warnings page."""
+    return _validated_bom_url(raw) or BOM_WARNINGS_PAGE
+
+
 def _web_url(item: Element, alert: CapAlert) -> str:
     """Prefer BoM's own warning page from the CAP document, then the RSS link."""
-    if alert.web.startswith(("http://www.bom.gov.au", "https://www.bom.gov.au")):
-        return alert.web.replace("http://", "https://", 1)
+    if bom_url := _validated_bom_url(alert.web):
+        return bom_url
     return (item.findtext("link") or "").strip() or BOM_WARNINGS_PAGE
 
 
-def _float(value: Any) -> float | None:
-    try:
-        return float(value) if value is not None else None
-    except (TypeError, ValueError):
+def _warning_area_code(lat: float, lon: float) -> str:
+    """Format ``lon,lat`` truncated toward zero to two decimal places for ``apikey/v1``."""
+    lon_q = Decimal(str(lon)).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+    lat_q = Decimal(str(lat)).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+    return f"{lon_q},{lat_q}"
+
+
+def _is_cancelled_warning(entry: Mapping[str, Any]) -> bool:
+    """Return True if an ``apikey/v1`` warning entry is cancelled for the queried coordinate."""
+    issue_type = _clean_text(entry.get("issue_type")).lower()
+    if issue_type.startswith("cancel"):
+        return True
+    raw_severities = entry.get("severity_code")
+    if isinstance(raw_severities, list):
+        codes = [code.upper() for item in raw_severities if (code := _clean_text(item))]
+        if codes and all(code == "CAN" for code in codes):
+            return True
+    return False
+
+
+def _is_cancelled_info(section: Mapping[str, Any]) -> bool:
+    """Return True if a warning detail ``info`` section represents a cancellation."""
+    phase = _clean_text(section.get("phase")).upper()
+    if phase.startswith("CAN"):
+        return True
+    return _clean_text(section.get("severity_code")).upper() == "CAN"
+
+
+def _extract_detail_areas(warning: Mapping[str, Any]) -> str | None:
+    """Return active ``info[].area_summary`` strings joined cleanly, or None."""
+    raw_info = warning.get("info")
+    if not isinstance(raw_info, list):
         return None
+    areas: dict[str, None] = {}
+    for section in raw_info:
+        if not isinstance(section, Mapping) or _is_cancelled_info(section):
+            continue
+        if area := _clean_text(section.get("area_summary")):
+            areas[area] = None
+    return "; ".join(areas) or None
+
+
+def _clean_text(value: Any) -> str:
+    """Return plain text with HTML tags stripped and whitespace collapsed, or empty string."""
+    if not isinstance(value, str):
+        return ""
+    stripped = html.unescape(_HTML_TAG_RE.sub(" ", value))
+    return " ".join(stripped.split())

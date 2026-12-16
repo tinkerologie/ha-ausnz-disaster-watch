@@ -486,7 +486,9 @@ class AustralianDisasterWatchCoordinator(DataUpdateCoordinator[DisasterCoordinat
             # Hazards carry their own provider's attribution, e.g. for map pins (#34)
             source = SourceCoverage(provider=key, source=key, status="ok", last_success=now)
             source_health.update((item.key, item) for item in (sources or (source,)))
-            attribution = attribution_for(sources_for_provider(key))
+            attribution = attribution_for(
+                provider.data_sources if isinstance(provider, BaseHazardProvider) else sources_for_provider(key)
+            )
             stamped = [
                 dataclasses.replace(
                     hazard,
@@ -1026,7 +1028,11 @@ class AustralianDisasterWatchCoordinator(DataUpdateCoordinator[DisasterCoordinat
                     *(
                         source
                         for provider in [*self.providers, *self.road_providers, *self.power_sources]
-                        for source in sources_for_provider(type(provider).__name__)
+                        for source in (
+                            provider.data_sources
+                            if isinstance(provider, BaseHazardProvider)
+                            else sources_for_provider(type(provider).__name__)
+                        )
                     ),
                     *(self.council_area_service.data_sources if self.council_area is not None else ()),
                 ]

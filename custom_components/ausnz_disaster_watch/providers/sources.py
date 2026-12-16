@@ -251,6 +251,14 @@ _SOURCES = (
         status=LicenceStatus.UNVERIFIED,
     ),
     DataSource(
+        key="bom_api",
+        owner="Australian Government Bureau of Meteorology",
+        attribution="Australian Government Bureau of Meteorology (www.bom.gov.au)",
+        licence="BoM copyright: personal and non-commercial use (undocumented website warnings API)",
+        terms_url="https://www.bom.gov.au/copyright",
+        status=LicenceStatus.RESTRICTED,
+    ),
+    DataSource(
         key="bom_wmo",
         owner="Australian Government Bureau of Meteorology (via WMO Severe Weather Information Centre)",
         attribution="Australian Government Bureau of Meteorology (www.bom.gov.au), via WMO SWIC",
@@ -574,7 +582,7 @@ PROVIDER_SOURCES: dict[str, tuple[str, ...]] = {
     "TasmaniaHazardProvider": ("tasalert",),
     "NTHazardProvider": ("nt_fire_incidents",),
     "NZHazardProvider": ("geonet", "nema_cap", "metservice_cap", "nzta_roads"),
-    "BoMHazardProvider": ("bom_wmo",),
+    "BoMHazardProvider": ("bom_api", "bom_wmo"),
     "GAEarthquakeProvider": ("ga_earthquakes",),
     "NationalHazardProvider": tuple(dict.fromkeys(key for keys in NATIONAL_FEED_SOURCES.values() for key in keys)),
     # Statewide road feeds (#29); TasALERT road closures fall under the TasALERT terms

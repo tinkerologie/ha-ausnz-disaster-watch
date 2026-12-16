@@ -10,6 +10,7 @@ import pytest
 from custom_components.ausnz_disaster_watch.models import HazardType, WarningLevel
 from custom_components.ausnz_disaster_watch.providers.base import ProviderUnavailableError
 from custom_components.ausnz_disaster_watch.providers.bom import (
+    BOM_API_BASE_URL,
     BOM_WARNINGS_PAGE,
     BOM_WMO_FEED_URL,
     BoMHazardProvider,
@@ -72,17 +73,32 @@ def rss(*items: tuple[str, str, str, str]) -> str:
 
 
 def make_provider(
-    hass: HomeAssistant, documents: dict[str, str], state: str = "QLD"
+    hass: HomeAssistant,
+    documents: dict[str, str],
+    state: str = "QLD",
+    *,
+    json_documents: dict[str, object] | None = None,
+    location: dict[str, float] | None = None,
 ) -> tuple[BoMHazardProvider, MagicMock]:
-    """Provider whose text fetches are routed to ``documents`` (missing URL -> network error)."""
-    provider = BoMHazardProvider(hass, MagicMock(), {"state": state, **HOME})
+    """Provider whose text and JSON fetches are routed to fixtures (missing URL -> network error)."""
+    coords = HOME if location is None else location
+    provider = BoMHazardProvider(hass, MagicMock(), {"state": state, **coords})
 
-    async def fetch(url: str, headers: dict[str, str] | None = None) -> str:
+    async def fetch_text(url: str, headers: dict[str, str] | None = None) -> str:
         if url not in documents:
             raise aiohttp.ClientError(f"no route for {url}")
         return documents[url]
 
-    provider.async_fetch_text = AsyncMock(side_effect=fetch)
+    async def fetch_json(url: str, headers: dict[str, str] | None = None) -> object:
+        if json_documents is None or url not in json_documents:
+            raise aiohttp.ClientError(f"no json route for {url}")
+        value = json_documents[url]
+        if isinstance(value, Exception):
+            raise value
+        return value
+
+    provider.async_fetch_text = AsyncMock(side_effect=fetch_text)
+    provider.async_fetch_json = AsyncMock(side_effect=fetch_json)
     return provider, provider.async_fetch_text
 
 
@@ -193,6 +209,7 @@ async def test_state_selection_and_act(hass: HomeAssistant) -> None:
 
     every_state, _ = make_provider(hass, docs, state="ALL")
     await every_state.async_fetch_hazards()
+    assert every_state.async_fetch_json.await_count == 0
     assert len(await every_state.async_fetch_weather_warnings()) == 2
 
 
@@ -410,3 +427,343 @@ def test_representative_point_is_inside_concave_polygons() -> None:
     # A degenerate ring has no interior: fall back to its vertex mean
     flat = ((0.0, 0.0), (0.0, 2.0), (0.0, 4.0))
     assert representative_point((CapArea("flat", (flat,), (), ()),)) == (0.0, 2.0)
+
+
+async def test_apikey_v1_primary_warnings_and_coordinate_truncation(hass: HomeAssistant) -> None:
+    """Primary apikey/v1 fetch truncates coordinates toward zero to 2 d.p. and emits WeatherWarningItems."""
+    list_url = f"{BOM_API_BASE_URL}/warnings/list?area_type=coordinate&area_code=153.02,-27.46"
+    provider, fetch_text = make_provider(
+        hass,
+        {},
+        location={"latitude": -27.4698, "longitude": 153.0251},
+        json_documents={
+            list_url: {
+                "warnings": [
+                    {
+                        "id": "IDQ21033",
+                        "issue_datetime_utc": "2026-10-15T09:00:00Z",
+                        "expires_datetime_utc": "2026-10-15T12:00:00Z",
+                        "title": "Severe Thunderstorm Warning",
+                        "sub_title": "Southeast Queensland",
+                        "area_summary": "Brisbane and Ipswich",
+                        "severity_code": ["SEV"],
+                        "issue_type": "Alert",
+                        "type": "WST",
+                        "area_state_code": "QLD",
+                        "link_details": "HTTP://www.bom.gov.au/warning/severe-thunderstorm/IDQ21033",
+                    },
+                    {
+                        "id": "IDQ20085",
+                        "issue_datetime_utc": "2026-10-15T08:30:00Z",
+                        "expires_datetime_utc": "2026-10-15T14:00:00Z",
+                        "title": "Strong Wind Warning",
+                        "sub_title": "Queensland",
+                        "area_summary": "Moreton Bay",
+                        "severity_code": ["STD"],
+                        "issue_type": "Update",
+                        "type": "WMS",
+                        "area_state_code": "QLD",
+                        "link_details": "https://evil.example/phish",
+                    },
+                    {
+                        "id": "IDQ20086",
+                        "issue_datetime_utc": "2026-10-15T08:35:00Z",
+                        "expires_datetime_utc": "2026-10-15T14:00:00Z",
+                        "title": "Flood Warning",
+                        "sub_title": "Queensland",
+                        "area_summary": "Brisbane River",
+                        "severity_code": ["SEV"],
+                        "issue_type": "Alert",
+                        "type": "WFL",
+                        "area_state_code": "QLD",
+                        "link_details": "http://[bad",
+                    },
+                ]
+            }
+        },
+    )
+
+    assert await provider.async_fetch_hazards() == []
+    warnings = await provider.async_fetch_weather_warnings()
+    assert [(w.title, w.locations, w.link, w.pub_date) for w in warnings] == [
+        (
+            "Severe Thunderstorm Warning",
+            "Brisbane and Ipswich",
+            "https://www.bom.gov.au/warning/severe-thunderstorm/IDQ21033",
+            datetime(2026, 10, 15, 9, 0, tzinfo=UTC),
+        ),
+        (
+            "Strong Wind Warning",
+            "Moreton Bay",
+            "https://www.bom.gov.au/weather-and-climate/warnings-and-alerts",
+            datetime(2026, 10, 15, 8, 30, tzinfo=UTC),
+        ),
+        (
+            "Flood Warning",
+            "Brisbane River",
+            "https://www.bom.gov.au/weather-and-climate/warnings-and-alerts",
+            datetime(2026, 10, 15, 8, 35, tzinfo=UTC),
+        ),
+    ]
+    assert BOM_WARNINGS_PAGE == "https://www.bom.gov.au/weather-and-climate/warnings-and-alerts"
+    assert fetch_text.await_count == 0
+
+
+async def test_apikey_v1_filters_cancelled_expired_and_strips_html(hass: HomeAssistant) -> None:
+    """Cancelled (by issue_type or all-CAN severity_code) and expired warnings are dropped; HTML is stripped."""
+    list_url = f"{BOM_API_BASE_URL}/warnings/list?area_type=coordinate&area_code=153.02,-27.47"
+    provider, _ = make_provider(
+        hass,
+        {},
+        json_documents={
+            list_url: {
+                "warnings": [
+                    "not-a-dict",
+                    # Blank / HTML-only title is skipped
+                    {
+                        "id": "IDQ20000",
+                        "title": "<p>   </p>",
+                        "area_summary": "Brisbane",
+                        "severity_code": ["STD"],
+                        "issue_type": "Alert",
+                        "expires_datetime_utc": "2026-10-15T12:00:00Z",
+                    },
+                    # Cancelled by issue_type
+                    {
+                        "id": "IDQ20001",
+                        "title": "Cancelled Wind Warning",
+                        "area_summary": "Brisbane",
+                        "severity_code": ["STD"],
+                        "issue_type": "Cancellation",
+                        "expires_datetime_utc": "2026-10-15T12:00:00Z",
+                    },
+                    # Cancelled for this coordinate via severity_code=["CAN"] even when issue_type="Alert"
+                    {
+                        "id": "IDQ21013",
+                        "title": "Heatwave warning",
+                        "sub_title": "Queensland",
+                        "severity_code": ["CAN"],
+                        "issue_type": "Alert",
+                        "expires_datetime_utc": "2026-10-15T18:00:00Z",
+                    },
+                    # Expired at exact NOW or earlier
+                    {
+                        "id": "IDQ20002",
+                        "title": "Expired Flood Watch",
+                        "area_summary": "Brisbane",
+                        "severity_code": ["SEV"],
+                        "issue_type": "Alert",
+                        "expires_datetime_utc": "2026-10-15T10:00:00Z",
+                    },
+                    # Mixed severity ["SEV", "CAN"] is still active; HTML tags/entities are stripped
+                    {
+                        "id": "IDQ21033",
+                        "title": "<p>Severe Thunderstorm &amp; Hail Warning</p>",
+                        "area_summary": "<b>Brisbane</b> &amp; Moreton Bay",
+                        "severity_code": ["SEV", "CAN"],
+                        "issue_type": "Update",
+                        "issue_datetime_utc": "2026-10-15T09:15:00Z",
+                        "expires_datetime_utc": "2026-10-15T12:00:00Z",
+                    },
+                ]
+            }
+        },
+    )
+
+    assert await provider.async_fetch_hazards() == []
+    warnings = await provider.async_fetch_weather_warnings()
+    assert [(w.title, w.locations) for w in warnings] == [
+        ("Severe Thunderstorm & Hail Warning", "Brisbane & Moreton Bay")
+    ]
+
+
+async def test_apikey_v1_detail_enrichment_caching_and_fallback(hass: HomeAssistant) -> None:
+    """Missing area_summary fetches cached active detail areas; errors fall back to sub_title."""
+    list_url = f"{BOM_API_BASE_URL}/warnings/list?area_type=coordinate&area_code=153.02,-27.47"
+    detail_ok = f"{BOM_API_BASE_URL}/warnings/warning/IDQ21013"
+    detail_fail = f"{BOM_API_BASE_URL}/warnings/warning/IDQ20099"
+    detail_bad_shape = f"{BOM_API_BASE_URL}/warnings/warning/IDQ20098"
+    detail_no_info = f"{BOM_API_BASE_URL}/warnings/warning/IDQ20097"
+    json_docs: dict[str, object] = {
+        list_url: {
+            "warnings": [
+                {
+                    "id": "IDQ21013",
+                    "issue_datetime_utc": "2026-10-15T09:00:00Z",
+                    "expires_datetime_utc": "2026-10-15T18:00:00Z",
+                    "title": "Heatwave warning",
+                    "sub_title": "Queensland",
+                    "area_summary": None,
+                    "severity_code": ["SEV"],
+                    "issue_type": "Alert",
+                },
+                {
+                    "id": "IDQ20099",
+                    "issue_datetime_utc": "2026-10-15T09:00:00Z",
+                    "expires_datetime_utc": "2026-10-15T18:00:00Z",
+                    "title": "Flood Watch",
+                    "sub_title": "Southeast Coast",
+                    "area_summary": None,
+                    "severity_code": ["STD"],
+                    "issue_type": "Alert",
+                },
+                {
+                    "id": "IDQ20098",
+                    "issue_datetime_utc": "2026-10-15T09:00:00Z",
+                    "expires_datetime_utc": "2026-10-15T18:00:00Z",
+                    "title": "Severe Weather Warning",
+                    "sub_title": "Wide Bay",
+                    "area_summary": None,
+                    "severity_code": ["SEV"],
+                    "issue_type": "Alert",
+                },
+                {
+                    "id": "IDQ20097",
+                    "issue_datetime_utc": "2026-10-15T09:00:00Z",
+                    "expires_datetime_utc": "2026-10-15T18:00:00Z",
+                    "title": "Coastal Hazard Warning",
+                    "sub_title": "Gold Coast",
+                    "area_summary": None,
+                    "severity_code": ["STD"],
+                    "issue_type": "Alert",
+                },
+                {
+                    "id": "../bad-id",
+                    "issue_datetime_utc": "2026-10-15T09:00:00Z",
+                    "expires_datetime_utc": "2026-10-15T18:00:00Z",
+                    "title": "Marine Wind Warning",
+                    "sub_title": "Queensland Waters",
+                    "area_summary": None,
+                    "severity_code": ["STD"],
+                    "issue_type": "Alert",
+                },
+            ]
+        },
+        detail_bad_shape: {"errors": [{"code": "DMP-ERR"}]},
+        detail_no_info: {"warning": {"id": "IDQ20097"}},
+        detail_ok: {
+            "warning": {
+                "id": "IDQ21013",
+                "info": [
+                    {
+                        "phase": "REN",
+                        "severity_code": "SEV",
+                        "is_hazard": "true",
+                        "area_summary": "Peninsula and Gulf Country",
+                    },
+                    {
+                        "phase": "CAN",
+                        "severity_code": "CAN",
+                        "is_hazard": "true",
+                        "area_summary": "Cancelled District",
+                    },
+                    {
+                        "phase": "REN",
+                        "severity_code": "EXT",
+                        "is_hazard": "true",
+                        "area_summary": "Channel Country",
+                    },
+                ],
+            }
+        },
+    }
+    provider, _ = make_provider(hass, {}, json_documents=json_docs)
+
+    await provider.async_fetch_hazards()
+    warnings = await provider.async_fetch_weather_warnings()
+    assert [(w.title, w.locations) for w in warnings] == [
+        ("Heatwave warning", "Peninsula and Gulf Country; Channel Country"),
+        ("Flood Watch", "Southeast Coast"),
+        ("Severe Weather Warning", "Wide Bay"),
+        ("Coastal Hazard Warning", "Gold Coast"),
+        ("Marine Wind Warning", "Queensland Waters"),
+    ]
+    called = [call.args[0] for call in provider.async_fetch_json.await_args_list]
+    assert called.count(detail_ok) == 1
+    assert called.count(detail_fail) == 1
+    assert called.count(detail_bad_shape) == 1
+    assert called.count(detail_no_info) == 1
+    assert not any("bad-id" in url for url in called)
+
+    # Second poll reuses cached details (IDQ21013, IDQ20097) but retries unexpected shape (IDQ20098)
+    await provider.async_fetch_hazards()
+    called_after_second = [call.args[0] for call in provider.async_fetch_json.await_args_list]
+    assert called_after_second.count(detail_ok) == 1
+    assert called_after_second.count(detail_no_info) == 1
+    assert called_after_second.count(detail_bad_shape) == 2
+
+    # Updated issue_datetime_utc re-fetches detail; removed warnings are pruned from cache
+    json_docs[list_url] = {
+        "warnings": [
+            {
+                "id": "IDQ21013",
+                "issue_datetime_utc": "2026-10-15T09:30:00Z",
+                "expires_datetime_utc": "2026-10-15T18:00:00Z",
+                "title": "Heatwave warning",
+                "sub_title": "Queensland",
+                "area_summary": None,
+                "severity_code": ["SEV"],
+                "issue_type": "Update",
+            }
+        ]
+    }
+    json_docs[detail_ok] = {
+        "warning": {
+            "id": "IDQ21013",
+            "info": [{"phase": "REN", "severity_code": "SEV", "area_summary": "Updated Coast"}],
+        }
+    }
+    await provider.async_fetch_hazards()
+    warnings = await provider.async_fetch_weather_warnings()
+    assert [(w.title, w.locations) for w in warnings] == [("Heatwave warning", "Updated Coast")]
+    called_after_third = [call.args[0] for call in provider.async_fetch_json.await_args_list]
+    assert called_after_third.count(detail_ok) == 2
+
+
+async def test_apikey_v1_empty_is_all_clear_and_errors_fallback_to_wmo(hass: HomeAssistant) -> None:
+    """Empty apikey/v1 list is an all-clear; WAF 404, malformed JSON and bad coords fall back to WMO CAP."""
+    list_url = f"{BOM_API_BASE_URL}/warnings/list?area_type=coordinate&area_code=153.02,-27.47"
+    wmo_feed = rss(
+        ("AusBoM-IDQ21033-1", "Severe Thunderstorm Warning", "https://cap/1", "Thu, 15 Oct 2026 09:00:00 +0000")
+    )
+    wmo_docs = {BOM_WMO_FEED_URL: wmo_feed, "https://cap/1": cap("AusBoM-IDQ21033-1")}
+
+    # Valid empty warnings list does NOT fall back to WMO CAP
+    clear_provider, clear_text = make_provider(hass, wmo_docs, json_documents={list_url: {"warnings": []}})
+    assert await clear_provider.async_fetch_hazards() == []
+    assert await clear_provider.async_fetch_weather_warnings() == []
+    assert clear_text.await_count == 0
+
+    # Akamai WAF HTML 404, non-JSON decode error, and malformed JSON shape all fall back to WMO CAP
+    waf_404 = aiohttp.ClientResponseError(MagicMock(), (), status=404, message="Not Found")
+    for failure in (waf_404, ValueError("HTML error page"), {"errors": [{"code": "DMP-E-400"}]}, ["not-a-dict"]):
+        provider, _ = make_provider(hass, wmo_docs, json_documents={list_url: failure})
+        assert await provider.async_fetch_hazards() == []
+        warnings = await provider.async_fetch_weather_warnings()
+        assert [w.title for w in warnings] == ["Severe Thunderstorm Warning"]
+
+    # Out-of-range coordinates skip apikey/v1 and go straight to WMO CAP
+    bad_coord_provider, _ = make_provider(hass, wmo_docs, location={"latitude": 95.0, "longitude": 153.02})
+    assert await bad_coord_provider.async_fetch_hazards() == []
+    assert bad_coord_provider.async_fetch_json.await_count == 0
+    assert [w.title for w in await bad_coord_provider.async_fetch_weather_warnings()] == ["Severe Thunderstorm Warning"]
+
+
+async def test_dynamic_data_sources_reflect_active_channel(hass: HomeAssistant) -> None:
+    """BoMHazardProvider reports bom_api on primary polls and bom_wmo on WMO CAP fallback polls."""
+    list_url = f"{BOM_API_BASE_URL}/warnings/list?area_type=coordinate&area_code=153.02,-27.47"
+    wmo_feed = rss(
+        ("AusBoM-IDQ21033-1", "Severe Thunderstorm Warning", "https://cap/1", "Thu, 15 Oct 2026 09:00:00 +0000")
+    )
+    json_docs: dict[str, object] = {list_url: {"warnings": []}}
+    wmo_docs = {BOM_WMO_FEED_URL: wmo_feed, "https://cap/1": cap("AusBoM-IDQ21033-1")}
+    provider, _ = make_provider(hass, wmo_docs, json_documents=json_docs)
+
+    assert [s.key for s in provider.data_sources] == ["bom_api", "bom_wmo"]
+
+    await provider.async_fetch_hazards()
+    assert [s.key for s in provider.data_sources] == ["bom_api"]
+
+    json_docs.pop(list_url)
+    await provider.async_fetch_hazards()
+    assert [s.key for s in provider.data_sources] == ["bom_wmo"]
