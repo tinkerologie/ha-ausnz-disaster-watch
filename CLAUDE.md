@@ -70,3 +70,17 @@ Data flows **providers → coordinator → entities**. Entities never fetch data
 ## Tests
 
 `tests/` has one file per module. `tests/conftest.py` provides `CanonicalHazard` fixtures for each warning level (emergency, watch-and-act, advice, hazard reduction, distant emergency) and a `MockConfigEntry`. AGENTS.md says not to add or change tests unless asked.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on `tinkerologie/ha-ausnz-disaster-watch` via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-role label vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root). See `docs/agents/domain.md`.
