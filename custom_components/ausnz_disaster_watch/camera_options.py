@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import voluptuous as vol
+import probatio
 
 from homeassistant.config_entries import ConfigFlowResult, OptionsFlowWithReload
 from homeassistant.helpers.selector import (
@@ -50,9 +50,9 @@ class CameraOptionsFlow(OptionsFlowWithReload):
             return self.async_create_entry(data={**self.config_entry.options, **updates})
         current = {**self.config_entry.data, **self.config_entry.options}
         chosen = [n for n in current.get(CONF_CAMERA_NETWORKS) or [] if n in self._camera_networks]
-        schema = vol.Schema(
+        schema = probatio.Schema(
             {
-                vol.Optional(CONF_CAMERA_NETWORKS, default=chosen): SelectSelector(
+                probatio.Optional(CONF_CAMERA_NETWORKS, default=chosen): SelectSelector(
                     SelectSelectorConfig(
                         options=list(self._camera_networks),
                         multiple=True,
@@ -60,16 +60,16 @@ class CameraOptionsFlow(OptionsFlowWithReload):
                         translation_key=CONF_CAMERA_NETWORKS,
                     )
                 ),
-                vol.Required(
+                probatio.Required(
                     CONF_CAMERA_RADIUS, default=current.get(CONF_CAMERA_RADIUS, DEFAULT_CAMERA_RADIUS)
                 ): NumberSelector(
                     NumberSelectorConfig(
                         min=1, max=MAX_RADIUS, step=1, mode=NumberSelectorMode.BOX, unit_of_measurement="km"
                     )
                 ),
-                vol.Required(CONF_CAMERA_MAX, default=current.get(CONF_CAMERA_MAX, DEFAULT_CAMERA_MAX)): NumberSelector(
-                    NumberSelectorConfig(min=1, max=MAX_CAMERA_MAX, step=1, mode=NumberSelectorMode.BOX)
-                ),
+                probatio.Required(
+                    CONF_CAMERA_MAX, default=current.get(CONF_CAMERA_MAX, DEFAULT_CAMERA_MAX)
+                ): NumberSelector(NumberSelectorConfig(min=1, max=MAX_CAMERA_MAX, step=1, mode=NumberSelectorMode.BOX)),
             }
         )
-        return self.async_show_form(step_id="cameras", data_schema=schema)  # type: ignore[arg-type]
+        return self.async_show_form(step_id="cameras", data_schema=schema)

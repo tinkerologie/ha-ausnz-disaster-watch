@@ -480,6 +480,8 @@ def test_factory_adds_sources_per_state(hass: HomeAssistant) -> None:
 def _entry(hass: HomeAssistant, **options: Any) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=1,
+        minor_version=2,
         data={"state": "NSW", "location_mode": "custom", "latitude": -33.75, "longitude": 150.69, "radius": 50},
         options=options,
     )
@@ -597,6 +599,8 @@ async def test_options_power_outage_page(hass: HomeAssistant, state: str, fields
     """States with a distributor feed get a power outage options page; saving keeps other options."""
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=1,
+        minor_version=2,
         data={"state": state, "location_mode": "custom", "latitude": -33.75, "longitude": 150.69, "radius": 50},
         options={"radius": 30},
     )

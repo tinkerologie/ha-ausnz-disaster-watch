@@ -131,7 +131,7 @@ def _location_point(location: Any) -> tuple[float, float] | None:
         return None
     try:
         lat, lon = float(location["lat"]), float(location["lng"])
-    except (KeyError, TypeError, ValueError):
+    except KeyError, TypeError, ValueError:
         return None
     if -90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0:
         return lat, lon

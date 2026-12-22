@@ -140,7 +140,7 @@ def _optional_float(value: Any) -> float | None:
     """Return value as a finite float, or None when it is missing or not a number."""
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     return number if math.isfinite(number) else None
 
@@ -223,7 +223,7 @@ class StorageSite:
                 full_volume_ml=_optional_float(data.get("full_volume_ml")),
                 full_level_m=_optional_float(data.get("full_level_m")),
             )
-        except (AttributeError, KeyError, TypeError, ValueError):
+        except AttributeError, KeyError, TypeError, ValueError:
             return None
         if site.owner not in OWNER_ATTRIBUTIONS or not site.ts_ids:
             return None
@@ -480,7 +480,7 @@ def parse_values(payload: Any) -> dict[str, list[tuple[datetime, float]]]:
             try:
                 value = _optional_float(point[1])
                 observed = _parse_time(point[0])
-            except (IndexError, KeyError, TypeError):
+            except IndexError, KeyError, TypeError:
                 continue
             if value is not None and observed is not None:
                 points.append((observed, value))

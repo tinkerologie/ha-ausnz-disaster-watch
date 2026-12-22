@@ -134,7 +134,7 @@ def parse_waternsw_gauges(result: dict[str, Any]) -> list[WaterNSWGauge]:
                 latitude=float(row["latitude"]),
                 longitude=float(row["longitude"]),
             )
-        except (AttributeError, KeyError, TypeError, ValueError):
+        except AttributeError, KeyError, TypeError, ValueError:
             continue
         if (gauge.latitude, gauge.longitude) != (0.0, 0.0):
             gauges.append(gauge)

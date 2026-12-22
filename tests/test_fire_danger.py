@@ -781,6 +781,8 @@ async def test_nz_entities_show_fire_season(hass: HomeAssistant, entity_icon: Ca
     """NZ entries get a fire season sensor and no total fire ban sensor."""
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=1,
+        minor_version=2,
         title="NZ",
         data={
             CONF_STATE: STATE_NZ,

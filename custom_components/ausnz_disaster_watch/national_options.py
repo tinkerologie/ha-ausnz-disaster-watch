@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Final
 
-import voluptuous as vol
+import probatio
 
 from homeassistant.config_entries import ConfigFlowResult, OptionsFlowWithReload
 from homeassistant.helpers.selector import BooleanSelector
@@ -47,10 +47,10 @@ class NationalFeedsOptionsFlow(OptionsFlowWithReload):
             return self._save_options(user_input)
         current = {**self.config_entry.data, **self.config_entry.options}
         state = str(current.get(CONF_STATE, STATE_QLD)).upper()
-        schema = vol.Schema(
+        schema = probatio.Schema(
             {
-                vol.Required(option, default=bool(current.get(option, False))): BooleanSelector()
+                probatio.Required(option, default=bool(current.get(option, False))): BooleanSelector()
                 for option in national_feed_options(state)
             }
         )
-        return self.async_show_form(step_id="national_feeds", data_schema=schema)  # type: ignore[arg-type]
+        return self.async_show_form(step_id="national_feeds", data_schema=schema)

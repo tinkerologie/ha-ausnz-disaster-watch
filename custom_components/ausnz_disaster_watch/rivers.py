@@ -151,7 +151,7 @@ def _optional_float(value: Any) -> float | None:
     """Return value as a float, or None when it is missing or not a number."""
     try:
         return None if value is None else float(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
@@ -209,7 +209,7 @@ class GaugeSite:
                 longitude=float(data["longitude"]),
                 alert_level_m=_optional_float(data.get("alert_level_m")),
             )
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             return None
         if source not in KISTERS_SERVERS and source not in HILLTOP_SERVERS:
             return None
@@ -331,7 +331,7 @@ def _kisters_offset(details: Any, server: KistersServer) -> timezone:
     """Return the site's fixed UTC offset from ``site_details.timezone`` (hours)."""
     try:
         hours = float(details.get("timezone"))
-    except (AttributeError, TypeError, ValueError):
+    except AttributeError, TypeError, ValueError:
         hours = server.default_utc_offset
     return timezone(timedelta(hours=hours))
 
@@ -352,7 +352,7 @@ def parse_kisters_traces(server: KistersServer, result: dict[str, Any]) -> dict[
                 if int(point.get("q", 0)) >= _KISTERS_BAD_QUALITY:
                     continue
                 points.append((_kisters_time(point["t"], offset), float(point["v"])))
-            except (AttributeError, KeyError, TypeError, ValueError):
+            except AttributeError, KeyError, TypeError, ValueError:
                 continue
         series[str(trace["site"])] = points
     return series
@@ -420,7 +420,7 @@ async def async_kisters_sites(session: aiohttp.ClientSession, source: str) -> li
             try:
                 station = str(row["station"])
                 lat, lon = float(row["latitude"]), float(row["longitude"])
-            except (AttributeError, KeyError, TypeError, ValueError):
+            except AttributeError, KeyError, TypeError, ValueError:
                 continue
             if station in live and (lat, lon) != (0.0, 0.0):
                 name = str(row.get("stname") or station).strip()

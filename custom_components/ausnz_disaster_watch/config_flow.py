@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import logging
 from typing import Any, Final
 
-import voluptuous as vol
+import probatio
 
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import HomeAssistant, callback
@@ -352,22 +352,22 @@ class AustralianDisasterWatchConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
         ]
 
-        data_schema = vol.Schema(
+        data_schema = probatio.Schema(
             {
-                vol.Required(CONF_STATE, default=default_state): SelectSelector(
+                probatio.Required(CONF_STATE, default=default_state): SelectSelector(
                     SelectSelectorConfig(
                         options=state_options,
                         mode=SelectSelectorMode.DROPDOWN,
                     )
                 ),
-                vol.Required(CONF_LOCATION_MODE, default=LOCATION_MODE_HOME): SelectSelector(
+                probatio.Required(CONF_LOCATION_MODE, default=LOCATION_MODE_HOME): SelectSelector(
                     SelectSelectorConfig(
                         options=location_mode_options,
                         mode=SelectSelectorMode.LIST,
                         translation_key="location_mode",
                     )
                 ),
-                vol.Required(CONF_RADIUS, default=DEFAULT_RADIUS): NumberSelector(
+                probatio.Required(CONF_RADIUS, default=DEFAULT_RADIUS): NumberSelector(
                     NumberSelectorConfig(
                         min=MIN_RADIUS,
                         max=MAX_RADIUS,
@@ -376,8 +376,8 @@ class AustralianDisasterWatchConfigFlow(ConfigFlow, domain=DOMAIN):
                         mode=NumberSelectorMode.SLIDER,
                     )
                 ),
-                vol.Required(CONF_OVERRIDE_EMERGENCY, default=DEFAULT_OVERRIDE_EMERGENCY): BooleanSelector(),
-                vol.Required(
+                probatio.Required(CONF_OVERRIDE_EMERGENCY, default=DEFAULT_OVERRIDE_EMERGENCY): BooleanSelector(),
+                probatio.Required(
                     CONF_EXCLUDE_HAZARD_REDUCTION,
                     default=DEFAULT_EXCLUDE_HAZARD_REDUCTION,
                 ): BooleanSelector(),
@@ -386,7 +386,7 @@ class AustralianDisasterWatchConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user",
-            data_schema=data_schema,  # type: ignore[arg-type]
+            data_schema=data_schema,
             errors=errors,
         )
 
@@ -452,9 +452,9 @@ class AustralianDisasterWatchConfigFlow(ConfigFlow, domain=DOMAIN):
         default_preset = "moreton_bay" if state == STATE_QLD else "custom"
         default_url = "https://disaster.moretonbay.qld.gov.au" if state == STATE_QLD else ""
 
-        schema = vol.Schema(
+        schema = probatio.Schema(
             {
-                vol.Optional("preset_council", default=default_preset): SelectSelector(
+                probatio.Optional("preset_council", default=default_preset): SelectSelector(
                     SelectSelectorConfig(
                         options=preset_options,
                         mode=SelectSelectorMode.DROPDOWN,
@@ -462,10 +462,10 @@ class AustralianDisasterWatchConfigFlow(ConfigFlow, domain=DOMAIN):
                         translation_key="preset_council",
                     )
                 ),
-                vol.Required(CONF_LOCATION_NAME, default=default_name): TextSelector(
+                probatio.Required(CONF_LOCATION_NAME, default=default_name): TextSelector(
                     TextSelectorConfig(type=TextSelectorType.TEXT)
                 ),
-                vol.Required(CONF_LATITUDE, default=default_lat): NumberSelector(
+                probatio.Required(CONF_LATITUDE, default=default_lat): NumberSelector(
                     NumberSelectorConfig(
                         min=-50.0,
                         max=-5.0,
@@ -473,7 +473,7 @@ class AustralianDisasterWatchConfigFlow(ConfigFlow, domain=DOMAIN):
                         mode=NumberSelectorMode.BOX,
                     )
                 ),
-                vol.Required(CONF_LONGITUDE, default=default_lon): NumberSelector(
+                probatio.Required(CONF_LONGITUDE, default=default_lon): NumberSelector(
                     NumberSelectorConfig(
                         min=100.0,
                         max=180.0,
@@ -481,7 +481,7 @@ class AustralianDisasterWatchConfigFlow(ConfigFlow, domain=DOMAIN):
                         mode=NumberSelectorMode.BOX,
                     )
                 ),
-                vol.Optional(CONF_COUNCIL_DASHBOARD_URL, default=default_url): TextSelector(
+                probatio.Optional(CONF_COUNCIL_DASHBOARD_URL, default=default_url): TextSelector(
                     TextSelectorConfig(type=TextSelectorType.URL)
                 ),
             }
@@ -489,7 +489,7 @@ class AustralianDisasterWatchConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="location",
-            data_schema=schema,  # type: ignore[arg-type]
+            data_schema=schema,
             errors=errors,
         )
 
@@ -514,7 +514,7 @@ class AustralianDisasterWatchConfigFlow(ConfigFlow, domain=DOMAIN):
                         errors["base"] = "invalid_coordinates"
                 else:
                     errors["base"] = "invalid_coordinates"
-            except (ValueError, TypeError):
+            except ValueError, TypeError:
                 errors["base"] = "invalid_coordinates"
 
             if not errors and parsed_lat is not None and parsed_lon is not None:
@@ -575,12 +575,12 @@ class AustralianDisasterWatchConfigFlow(ConfigFlow, domain=DOMAIN):
             SelectOptionDict(value=LOCATION_MODE_CUSTOM, label="Fixed location (the coordinates below)"),
         ]
 
-        schema = vol.Schema(
+        schema = probatio.Schema(
             {
-                vol.Required(CONF_STATE, default=current.get(CONF_STATE, STATE_QLD)): SelectSelector(
+                probatio.Required(CONF_STATE, default=current.get(CONF_STATE, STATE_QLD)): SelectSelector(
                     SelectSelectorConfig(options=state_options, mode=SelectSelectorMode.DROPDOWN)
                 ),
-                vol.Required(
+                probatio.Required(
                     CONF_LOCATION_MODE, default=current.get(CONF_LOCATION_MODE, LOCATION_MODE_HOME)
                 ): SelectSelector(
                     SelectSelectorConfig(
@@ -589,16 +589,16 @@ class AustralianDisasterWatchConfigFlow(ConfigFlow, domain=DOMAIN):
                         translation_key="reconfigure_location_mode",
                     )
                 ),
-                vol.Required(CONF_LOCATION_NAME, default=current.get(CONF_LOCATION_NAME, "Home")): TextSelector(
+                probatio.Required(CONF_LOCATION_NAME, default=current.get(CONF_LOCATION_NAME, "Home")): TextSelector(
                     TextSelectorConfig(type=TextSelectorType.TEXT)
                 ),
-                vol.Required(CONF_LATITUDE, default=float(current.get(CONF_LATITUDE, -27.2657))): NumberSelector(
+                probatio.Required(CONF_LATITUDE, default=float(current.get(CONF_LATITUDE, -27.2657))): NumberSelector(
                     NumberSelectorConfig(min=-50.0, max=-5.0, step="any", mode=NumberSelectorMode.BOX)
                 ),
-                vol.Required(CONF_LONGITUDE, default=float(current.get(CONF_LONGITUDE, 152.9818))): NumberSelector(
+                probatio.Required(CONF_LONGITUDE, default=float(current.get(CONF_LONGITUDE, 152.9818))): NumberSelector(
                     NumberSelectorConfig(min=100.0, max=180.0, step="any", mode=NumberSelectorMode.BOX)
                 ),
-                vol.Required(CONF_RADIUS, default=int(current.get(CONF_RADIUS, DEFAULT_RADIUS))): NumberSelector(
+                probatio.Required(CONF_RADIUS, default=int(current.get(CONF_RADIUS, DEFAULT_RADIUS))): NumberSelector(
                     NumberSelectorConfig(
                         min=MIN_RADIUS,
                         max=MAX_RADIUS,
@@ -607,15 +607,15 @@ class AustralianDisasterWatchConfigFlow(ConfigFlow, domain=DOMAIN):
                         mode=NumberSelectorMode.SLIDER,
                     )
                 ),
-                vol.Required(
+                probatio.Required(
                     CONF_OVERRIDE_EMERGENCY,
                     default=bool(current.get(CONF_OVERRIDE_EMERGENCY, DEFAULT_OVERRIDE_EMERGENCY)),
                 ): BooleanSelector(),
-                vol.Required(
+                probatio.Required(
                     CONF_EXCLUDE_HAZARD_REDUCTION,
                     default=bool(current.get(CONF_EXCLUDE_HAZARD_REDUCTION, DEFAULT_EXCLUDE_HAZARD_REDUCTION)),
                 ): BooleanSelector(),
-                vol.Optional(
+                probatio.Optional(
                     CONF_COUNCIL_DASHBOARD_URL,
                     default=current.get(CONF_COUNCIL_DASHBOARD_URL, "") or "",
                 ): TextSelector(TextSelectorConfig(type=TextSelectorType.URL)),
@@ -624,7 +624,7 @@ class AustralianDisasterWatchConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=schema,  # type: ignore[arg-type]
+            data_schema=schema,
             errors=errors,
         )
 
@@ -711,14 +711,14 @@ def road_option_fields(current_config: dict[str, Any]) -> dict[Any, Any]:
     fields: dict[Any, Any] = {}
     if state not in (STATE_ACT, STATE_NZ):
         fields[
-            vol.Required(
+            probatio.Required(
                 CONF_INCLUDE_ROADWORKS,
                 default=current_config.get(CONF_INCLUDE_ROADWORKS, DEFAULT_INCLUDE_ROADWORKS),
             )
         ] = BooleanSelector()
     if state == STATE_VIC:
         fields[
-            vol.Optional(CONF_VIC_API_KEY, description={"suggested_value": current_config.get(CONF_VIC_API_KEY)})
+            probatio.Optional(CONF_VIC_API_KEY, description={"suggested_value": current_config.get(CONF_VIC_API_KEY)})
         ] = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
     return fields
 
@@ -735,14 +735,14 @@ def power_option_fields(current_config: dict[str, Any]) -> dict[Any, Any]:
     if not sources:
         return fields
     fields[
-        vol.Required(
+        probatio.Required(
             CONF_INCLUDE_PLANNED_OUTAGES,
             default=current_config.get(CONF_INCLUDE_PLANNED_OUTAGES, DEFAULT_INCLUDE_PLANNED_OUTAGES),
         )
     ] = BooleanSelector()
     if any(source.opt_in for source in sources):
         fields[
-            vol.Required(
+            probatio.Required(
                 CONF_EXTRA_OUTAGE_FEEDS,
                 default=current_config.get(CONF_EXTRA_OUTAGE_FEEDS, DEFAULT_EXTRA_OUTAGE_FEEDS),
             )
@@ -818,7 +818,7 @@ class AustralianDisasterWatchOptionsFlowHandler(
             else:
                 try:
                     radius = float(user_input.get(CONF_RADIUS, DEFAULT_RADIUS))
-                except (TypeError, ValueError):
+                except TypeError, ValueError:
                     radius = -1.0
                 if not MIN_RADIUS <= radius <= MAX_RADIUS:
                     errors[CONF_RADIUS] = "invalid_config"
@@ -832,9 +832,9 @@ class AustralianDisasterWatchOptionsFlowHandler(
         if user_input is not None:
             current_config = {**current_config, **user_input}
 
-        schema = vol.Schema(
+        schema = probatio.Schema(
             {
-                vol.Required(
+                probatio.Required(
                     CONF_RADIUS,
                     default=current_config.get(CONF_RADIUS, DEFAULT_RADIUS),
                 ): NumberSelector(
@@ -846,15 +846,15 @@ class AustralianDisasterWatchOptionsFlowHandler(
                         mode=NumberSelectorMode.SLIDER,
                     )
                 ),
-                vol.Required(
+                probatio.Required(
                     CONF_OVERRIDE_EMERGENCY,
                     default=current_config.get(CONF_OVERRIDE_EMERGENCY, DEFAULT_OVERRIDE_EMERGENCY),
                 ): BooleanSelector(),
-                vol.Required(
+                probatio.Required(
                     CONF_EXCLUDE_HAZARD_REDUCTION,
                     default=current_config.get(CONF_EXCLUDE_HAZARD_REDUCTION, DEFAULT_EXCLUDE_HAZARD_REDUCTION),
                 ): BooleanSelector(),
-                vol.Optional(
+                probatio.Optional(
                     CONF_COUNCIL_DASHBOARD_URL,
                     default=current_config.get(CONF_COUNCIL_DASHBOARD_URL, "") or "",
                 ): TextSelector(TextSelectorConfig(type=TextSelectorType.URL)),
@@ -863,7 +863,7 @@ class AustralianDisasterWatchOptionsFlowHandler(
 
         return self.async_show_form(
             step_id="settings",
-            data_schema=schema,  # type: ignore[arg-type]
+            data_schema=schema,
             errors=errors,
         )
 
@@ -894,9 +894,9 @@ class AustralianDisasterWatchOptionsFlowHandler(
         if not labels and not errors:
             errors["base"] = "no_river_gauges"
 
-        schema = vol.Schema(
+        schema = probatio.Schema(
             {
-                vol.Optional(CONF_RIVER_GAUGES, default=[site.key for site in selected]): SelectSelector(
+                probatio.Optional(CONF_RIVER_GAUGES, default=[site.key for site in selected]): SelectSelector(
                     SelectSelectorConfig(
                         options=[SelectOptionDict(value=key, label=label) for key, label in labels.items()],
                         multiple=True,
@@ -907,7 +907,7 @@ class AustralianDisasterWatchOptionsFlowHandler(
         )
         return self.async_show_form(
             step_id="river_gauges",
-            data_schema=schema,  # type: ignore[arg-type]
+            data_schema=schema,
             errors=errors,
         )
 
@@ -974,14 +974,14 @@ class AustralianDisasterWatchOptionsFlowHandler(
         schema: dict[Any, Any] = {}
         for site, field in zip(self._chosen, fields, strict=True):
             suggested = {"suggested_value": site.alert_level_m} if site.alert_level_m is not None else None
-            schema[vol.Optional(field, description=suggested)] = NumberSelector(
+            schema[probatio.Optional(field, description=suggested)] = NumberSelector(
                 NumberSelectorConfig(
                     min=-100, max=1000, step="any", unit_of_measurement="m", mode=NumberSelectorMode.BOX
                 )
             )
         return self.async_show_form(
             step_id="river_alert_levels",
-            data_schema=vol.Schema(schema),  # type: ignore[arg-type]
+            data_schema=probatio.Schema(schema),
         )
 
     async def async_step_power_outages(
@@ -994,7 +994,7 @@ class AustralianDisasterWatchOptionsFlowHandler(
         current_config = {**self.config_entry.data, **self.config_entry.options}
         return self.async_show_form(
             step_id="power_outages",
-            data_schema=vol.Schema(power_option_fields(current_config)),  # type: ignore[arg-type]
+            data_schema=probatio.Schema(power_option_fields(current_config)),
         )
 
     async def async_step_roads(
@@ -1007,7 +1007,7 @@ class AustralianDisasterWatchOptionsFlowHandler(
         current_config = {**self.config_entry.data, **self.config_entry.options}
         return self.async_show_form(
             step_id="roads",
-            data_schema=vol.Schema(road_option_fields(current_config)),  # type: ignore[arg-type]
+            data_schema=probatio.Schema(road_option_fields(current_config)),
         )
 
 

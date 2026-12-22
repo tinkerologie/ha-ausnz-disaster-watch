@@ -192,6 +192,8 @@ async def test_reconfigure_home_entry_prefills_home_and_switches_to_custom(hass:
     hass.config.latitude, hass.config.longitude = -19.26, 146.82
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=1,
+        minor_version=2,
         data={
             CONF_STATE: STATE_QLD,
             CONF_LOCATION_MODE: LOCATION_MODE_HOME,
@@ -522,6 +524,8 @@ async def test_reconfigure_home_entry_moving_becomes_custom(
     hass.config.longitude = RECONFIGURE_INPUT[CONF_LONGITUDE]
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=1,
+        minor_version=2,
         title="Australia and New Zealand Disaster Watch (QLD - Home)",
         data={**RECONFIGURE_INPUT, CONF_LOCATION_MODE: LOCATION_MODE_HOME, CONF_LOCATION_NAME: "Home"},
         unique_id="ausnz_disaster_watch_qld_home",
@@ -554,6 +558,8 @@ async def test_reconfigure_home_entry_without_coordinates(
     """Test a home-zone entry without stored coordinates becomes a custom location."""
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=1,
+        minor_version=2,
         data={CONF_STATE: STATE_QLD, CONF_LOCATION_MODE: LOCATION_MODE_HOME},
         unique_id="ausnz_disaster_watch_qld_home",
     )
@@ -576,6 +582,8 @@ async def test_reconfigure_aborts_on_identity_clash(
     mock_config_entry.add_to_hass(hass)
     other = MockConfigEntry(
         domain=DOMAIN,
+        version=1,
+        minor_version=2,
         data={**RECONFIGURE_INPUT, CONF_LOCATION_NAME: "Brisbane"},
         unique_id="ausnz_disaster_watch_qld_brisbane",
     )
@@ -660,6 +668,8 @@ async def test_reconfigure_explicit_location_source(hass: HomeAssistant) -> None
     hass.config.latitude, hass.config.longitude = -27.2657, 152.9818
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=1,
+        minor_version=2,
         data={CONF_STATE: STATE_QLD, CONF_LOCATION_MODE: LOCATION_MODE_HOME, CONF_LOCATION_NAME: "Home"},
         unique_id="ausnz_disaster_watch_qld_home",
     )

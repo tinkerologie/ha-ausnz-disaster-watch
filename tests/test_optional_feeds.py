@@ -305,6 +305,8 @@ async def test_location_change_uses_only_the_new_points_result(hass: HomeAssista
     """
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=1,
+        minor_version=2,
         title="Home",
         data={"state": "QLD", "location_mode": "home", "radius": 50},
         unique_id="ausnz_disaster_watch_qld_home",

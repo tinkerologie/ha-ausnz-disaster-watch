@@ -203,7 +203,7 @@ def act_category(aqi: Any) -> str | None:
     """Return the ACT AQI category for an index value."""
     try:
         value = float(aqi)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     if value < 0:
         return None
@@ -213,7 +213,7 @@ def act_category(aqi: Any) -> str | None:
 def _act_value(record: dict[str, Any], field: str) -> float | None:
     try:
         value = float(record[field])
-    except (KeyError, TypeError, ValueError):
+    except KeyError, TypeError, ValueError:
         return None
     return value if value >= 0 else None
 

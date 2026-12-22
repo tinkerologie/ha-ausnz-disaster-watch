@@ -45,6 +45,8 @@ async def test_home_mode_follows_home_location(hass: HomeAssistant) -> None:
     hass.config.latitude, hass.config.longitude = -16.92, 145.77
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=1,
+        minor_version=2,
         data={CONF_STATE: "QLD", CONF_LOCATION_MODE: LOCATION_MODE_HOME, CONF_LATITUDE: -27.2, CONF_LONGITUDE: 153.0},
     )
     entry.add_to_hass(hass)
@@ -68,7 +70,9 @@ async def test_home_mode_follows_home_location(hass: HomeAssistant) -> None:
 async def test_moving_home_drops_cached_hazard_distances(hass: HomeAssistant) -> None:
     """Last-good hazards carry distances from the old point, so a move discards them."""
     hass.config.latitude, hass.config.longitude = -16.92, 145.77
-    entry = MockConfigEntry(domain=DOMAIN, data={CONF_STATE: "QLD", CONF_LOCATION_MODE: LOCATION_MODE_HOME})
+    entry = MockConfigEntry(
+        domain=DOMAIN, version=1, minor_version=2, data={CONF_STATE: "QLD", CONF_LOCATION_MODE: LOCATION_MODE_HOME}
+    )
     entry.add_to_hass(hass)
     coordinator = AustralianDisasterWatchCoordinator(hass, entry)
     coordinator._last_good_hazards["QLD"] = (MagicMock(), [])
@@ -84,12 +88,16 @@ async def test_custom_mode_uses_stored_point(hass: HomeAssistant) -> None:
     hass.config.latitude, hass.config.longitude = -16.92, 145.77
     custom = MockConfigEntry(
         domain=DOMAIN,
+        version=1,
+        minor_version=2,
         data={CONF_STATE: "QLD", CONF_LOCATION_MODE: LOCATION_MODE_CUSTOM, CONF_LATITUDE: -27.2, CONF_LONGITUDE: 153.0},
     )
     custom.add_to_hass(hass)
     assert (AustralianDisasterWatchCoordinator(hass, custom).latitude) == -27.2
 
-    no_point = MockConfigEntry(domain=DOMAIN, data={CONF_STATE: "QLD", CONF_LOCATION_MODE: LOCATION_MODE_CUSTOM})
+    no_point = MockConfigEntry(
+        domain=DOMAIN, version=1, minor_version=2, data={CONF_STATE: "QLD", CONF_LOCATION_MODE: LOCATION_MODE_CUSTOM}
+    )
     no_point.add_to_hass(hass)
     assert AustralianDisasterWatchCoordinator(hass, no_point).latitude == -16.92
 
@@ -97,7 +105,9 @@ async def test_custom_mode_uses_stored_point(hass: HomeAssistant) -> None:
 async def test_cameras_are_radius_filtered_and_unique(hass: HomeAssistant) -> None:
     """Cameras outside the radius are dropped and each camera ID appears once."""
     hass.config.latitude, hass.config.longitude = -27.27, 152.98
-    entry = MockConfigEntry(domain=DOMAIN, data={CONF_STATE: "QLD", CONF_LOCATION_MODE: LOCATION_MODE_HOME})
+    entry = MockConfigEntry(
+        domain=DOMAIN, version=1, minor_version=2, data={CONF_STATE: "QLD", CONF_LOCATION_MODE: LOCATION_MODE_HOME}
+    )
     entry.add_to_hass(hass)
     coordinator = AustralianDisasterWatchCoordinator(hass, entry)
     provider = AsyncMock()
@@ -158,6 +168,8 @@ async def test_migration_keeps_explicit_choices(hass: HomeAssistant) -> None:
     """Custom entries, other URLs and newer versions are left alone."""
     custom = MockConfigEntry(
         domain=DOMAIN,
+        version=1,
+        minor_version=1,
         data={CONF_STATE: "QLD", CONF_LOCATION_MODE: LOCATION_MODE_CUSTOM, CONF_COUNCIL_DASHBOARD_URL: MORETON_BAY},
     )
     custom.add_to_hass(hass)

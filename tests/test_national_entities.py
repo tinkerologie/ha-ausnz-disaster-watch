@@ -194,6 +194,8 @@ async def test_new_zealand_has_no_australian_entities(hass: HomeAssistant) -> No
     """NZ entries get tsunami and regional alerts only."""
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=1,
+        minor_version=2,
         title="NZ",
         data={CONF_STATE: "NZ", "location_name": "Auckland", "latitude": -36.85, "longitude": 174.76, CONF_RADIUS: 50},
         unique_id="nz_auckland",

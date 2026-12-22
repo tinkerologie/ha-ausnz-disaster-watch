@@ -119,7 +119,7 @@ def river_points(options: Any) -> list[RiverPoint]:
                     ),
                 )
             )
-        except (AttributeError, KeyError, TypeError, ValueError):
+        except AttributeError, KeyError, TypeError, ValueError:
             _LOGGER.warning("Ignoring malformed river point in options: %s", raw)
     return points
 

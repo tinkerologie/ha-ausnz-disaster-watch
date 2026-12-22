@@ -7,7 +7,7 @@ import math
 from typing import Any
 from uuid import uuid4
 
-import voluptuous as vol
+import probatio
 
 from homeassistant.config_entries import ConfigFlowResult, OptionsFlowWithReload
 from homeassistant.const import CONF_LOCATION
@@ -115,30 +115,30 @@ class ForecastOptionsFlow(OptionsFlowWithReload):
         if user_input is not None:
             return self._save(user_input)
         current = {**self.config_entry.data, **self.config_entry.options}
-        schema = vol.Schema(
+        schema = probatio.Schema(
             {
-                vol.Required(
+                probatio.Required(
                     CONF_WEATHER_SIGNALS, default=current.get(CONF_WEATHER_SIGNALS, DEFAULT_WEATHER_SIGNALS)
                 ): BooleanSelector(),
-                vol.Required(
+                probatio.Required(
                     CONF_GUST_THRESHOLD, default=current.get(CONF_GUST_THRESHOLD, DEFAULT_GUST_THRESHOLD)
                 ): _slider(MIN_GUST_THRESHOLD, MAX_GUST_THRESHOLD, 5, "km/h"),
-                vol.Required(
+                probatio.Required(
                     CONF_HEAT_THRESHOLD, default=current.get(CONF_HEAT_THRESHOLD, DEFAULT_HEAT_THRESHOLD)
                 ): _slider(MIN_HEAT_THRESHOLD, MAX_HEAT_THRESHOLD, 1, "°C"),
-                vol.Required(
+                probatio.Required(
                     CONF_AI_ENSEMBLE, default=current.get(CONF_AI_ENSEMBLE, DEFAULT_AI_ENSEMBLE)
                 ): BooleanSelector(),
-                vol.Required(
+                probatio.Required(
                     CONF_AI_WEATHERNEXT, default=current.get(CONF_AI_WEATHERNEXT, DEFAULT_AI_WEATHERNEXT)
                 ): BooleanSelector(),
-                vol.Required(
+                probatio.Required(
                     CONF_HEAVY_RAIN_THRESHOLD,
                     default=current.get(CONF_HEAVY_RAIN_THRESHOLD, DEFAULT_HEAVY_RAIN_THRESHOLD),
                 ): _slider(MIN_HEAVY_RAIN_THRESHOLD, MAX_HEAVY_RAIN_THRESHOLD, 5, "mm"),
             }
         )
-        return self.async_show_form(step_id="forecasts", data_schema=schema)  # type: ignore[arg-type]
+        return self.async_show_form(step_id="forecasts", data_schema=schema)
 
     async def async_step_add_river_point(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Pick a named point on a map; check it is on the river grid or suggest a nearby cell."""
@@ -178,13 +178,15 @@ class ForecastOptionsFlow(OptionsFlowWithReload):
         return self._add_point_form(default_location, errors)
 
     def _add_point_form(self, location: dict[str, Any], errors: dict[str, str]) -> ConfigFlowResult:
-        schema = vol.Schema(
+        schema = probatio.Schema(
             {
-                vol.Required(RIVER_POINT_NAME, default=self._pending.get(RIVER_POINT_NAME, "")): TextSelector(),
-                vol.Required(CONF_LOCATION, default=location): LocationSelector(LocationSelectorConfig(radius=False)),
+                probatio.Required(RIVER_POINT_NAME, default=self._pending.get(RIVER_POINT_NAME, "")): TextSelector(),
+                probatio.Required(CONF_LOCATION, default=location): LocationSelector(
+                    LocationSelectorConfig(radius=False)
+                ),
             }
         )
-        return self.async_show_form(step_id="add_river_point", data_schema=schema, errors=errors)  # type: ignore[arg-type]
+        return self.async_show_form(step_id="add_river_point", data_schema=schema, errors=errors)
 
     async def async_step_river_suggestion(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Offer the nearby river cell with the largest discharge."""
@@ -202,7 +204,7 @@ class ForecastOptionsFlow(OptionsFlowWithReload):
         )
         return self.async_show_form(
             step_id="river_suggestion",
-            data_schema=vol.Schema({vol.Required(CONF_USE_SUGGESTION, default=True): BooleanSelector()}),  # type: ignore[arg-type]
+            data_schema=probatio.Schema({probatio.Required(CONF_USE_SUGGESTION, default=True): BooleanSelector()}),
             description_placeholders={
                 "latitude": f"{suggestion.latitude:.3f}",
                 "longitude": f"{suggestion.longitude:.3f}",
@@ -240,21 +242,23 @@ class ForecastOptionsFlow(OptionsFlowWithReload):
             self._pending[RIVER_POINT_BASELINE] = river_baseline(history)
         baseline = self._pending[RIVER_POINT_BASELINE]
         threshold_key = (
-            vol.Required(RIVER_POINT_THRESHOLD, default=baseline)
+            probatio.Required(RIVER_POINT_THRESHOLD, default=baseline)
             if baseline is not None
-            else vol.Required(RIVER_POINT_THRESHOLD)
+            else probatio.Required(RIVER_POINT_THRESHOLD)
         )
-        schema = vol.Schema(
+        schema = probatio.Schema(
             {
                 threshold_key: NumberSelector(
                     NumberSelectorConfig(min=0, step="any", unit_of_measurement="m³/s", mode=NumberSelectorMode.BOX)
                 ),
-                vol.Required(RIVER_POINT_HORIZON, default=DEFAULT_RIVER_HORIZON): _slider(1, MAX_RIVER_HORIZON, 1, "d"),
+                probatio.Required(RIVER_POINT_HORIZON, default=DEFAULT_RIVER_HORIZON): _slider(
+                    1, MAX_RIVER_HORIZON, 1, "d"
+                ),
             }
         )
         return self.async_show_form(
             step_id="river_threshold",
-            data_schema=schema,  # type: ignore[arg-type]
+            data_schema=schema,
             errors=errors,
             description_placeholders={
                 "name": self._pending[RIVER_POINT_NAME],
@@ -275,8 +279,8 @@ class ForecastOptionsFlow(OptionsFlowWithReload):
         if user_input is not None:
             self._edit_id = user_input[CONF_POINT]
             return await self.async_step_edit_river_point_details()
-        schema = vol.Schema({vol.Required(CONF_POINT): self._point_selector(multiple=False)})
-        return self.async_show_form(step_id="edit_river_point", data_schema=schema)  # type: ignore[arg-type]
+        schema = probatio.Schema({probatio.Required(CONF_POINT): self._point_selector(multiple=False)})
+        return self.async_show_form(step_id="edit_river_point", data_schema=schema)
 
     async def async_step_edit_river_point_details(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Change a river point's threshold and horizon; to move it, remove it and add a new one."""
@@ -296,18 +300,20 @@ class ForecastOptionsFlow(OptionsFlowWithReload):
                     for p in self._points
                 ]
                 return self._save({CONF_RIVER_POINTS: updated})
-        schema = vol.Schema(
+        schema = probatio.Schema(
             {
-                vol.Required(RIVER_POINT_THRESHOLD, default=point.threshold): NumberSelector(
+                probatio.Required(RIVER_POINT_THRESHOLD, default=point.threshold): NumberSelector(
                     NumberSelectorConfig(min=0, step="any", unit_of_measurement="m³/s", mode=NumberSelectorMode.BOX)
                 ),
-                vol.Required(RIVER_POINT_HORIZON, default=point.horizon_days): _slider(1, MAX_RIVER_HORIZON, 1, "d"),
+                probatio.Required(RIVER_POINT_HORIZON, default=point.horizon_days): _slider(
+                    1, MAX_RIVER_HORIZON, 1, "d"
+                ),
             }
         )
         baseline = f"{point.baseline:.2f} m³/s" if point.baseline is not None else "not available"
         return self.async_show_form(
             step_id="edit_river_point_details",
-            data_schema=schema,  # type: ignore[arg-type]
+            data_schema=schema,
             errors=errors,
             description_placeholders={"name": point.name, "baseline": baseline},
         )
@@ -317,5 +323,5 @@ class ForecastOptionsFlow(OptionsFlowWithReload):
         if user_input is not None:
             remove = set(user_input[CONF_POINT])
             return self._save({CONF_RIVER_POINTS: [p for p in self._points if p.get(RIVER_POINT_ID) not in remove]})
-        schema = vol.Schema({vol.Required(CONF_POINT): self._point_selector(multiple=True)})
-        return self.async_show_form(step_id="remove_river_point", data_schema=schema)  # type: ignore[arg-type]
+        schema = probatio.Schema({probatio.Required(CONF_POINT): self._point_selector(multiple=True)})
+        return self.async_show_form(step_id="remove_river_point", data_schema=schema)

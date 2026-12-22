@@ -52,7 +52,15 @@ async def no_setup(hass: HomeAssistant) -> AsyncGenerator[None]:
 
 
 def _entry(hass: HomeAssistant, base: MockConfigEntry, options: dict[str, Any]) -> MockConfigEntry:
-    entry = MockConfigEntry(domain=DOMAIN, title=base.title, data=dict(base.data), options=options, unique_id="x")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=1,
+        minor_version=2,
+        title=base.title,
+        data=dict(base.data),
+        options=options,
+        unique_id="x",
+    )
     entry.add_to_hass(hass)
     return entry
 

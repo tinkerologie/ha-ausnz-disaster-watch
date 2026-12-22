@@ -377,6 +377,8 @@ async def test_entry_selection(hass: HomeAssistant, mock_config_entry: MockConfi
     await _setup(hass, mock_config_entry)
     second = MockConfigEntry(
         domain=DOMAIN,
+        version=1,
+        minor_version=2,
         title="Disaster Watch (NZ - Christchurch)",
         data={**mock_config_entry.data, "state": "NZ", "location_name": "Christchurch"},
         unique_id="second",
@@ -384,7 +386,9 @@ async def test_entry_selection(hass: HomeAssistant, mock_config_entry: MockConfi
     second.add_to_hass(hass)
     assert await hass.config_entries.async_setup(second.entry_id)
     await hass.async_block_till_done()
-    hidden = MockConfigEntry(domain=DOMAIN, title="Hidden", data=dict(mock_config_entry.data), unique_id="hidden")
+    hidden = MockConfigEntry(
+        domain=DOMAIN, version=1, minor_version=2, title="Hidden", data=dict(mock_config_entry.data), unique_id="hidden"
+    )
     hidden.add_to_hass(hass)
     assert await hass.config_entries.async_setup(hidden.entry_id)
     await hass.async_block_till_done()
@@ -427,6 +431,8 @@ async def test_nz_weather_warnings_credit_metservice(hass: HomeAssistant, provid
     provider.warnings = [WeatherWarningItem(title="Heavy Rain Watch")]
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=1,
+        minor_version=2,
         title="NZ",
         data={"state": "NZ", "location_mode": "custom", "latitude": -43.53, "longitude": 172.63, "radius": 50},
         unique_id="nz",

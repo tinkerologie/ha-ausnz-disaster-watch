@@ -47,7 +47,14 @@ def _provider(name: str = "Feed", *, fails: bool = False) -> AsyncMock:
 
 def _entry(entry: MockConfigEntry, **data: Any) -> MockConfigEntry:
     """Return a copy of ``entry`` with ``data`` changed."""
-    return MockConfigEntry(domain=DOMAIN, title=entry.title, data={**entry.data, **data}, unique_id=entry.unique_id)
+    return MockConfigEntry(
+        domain=DOMAIN,
+        version=1,
+        minor_version=2,
+        title=entry.title,
+        data={**entry.data, **data},
+        unique_id=entry.unique_id,
+    )
 
 
 def _register(hass: HomeAssistant, entry: MockConfigEntry, domain: str, key: str, **kwargs: Any) -> str:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import voluptuous as vol
+import probatio
 
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.helpers.selector import BooleanSelector
@@ -27,12 +27,12 @@ class HazardOptionsFlow(ForecastOptionsFlow):
         if user_input is not None:
             return self._save(user_input)
         current = {**self.config_entry.data, **self.config_entry.options}
-        schema = vol.Schema(
+        schema = probatio.Schema(
             {
-                vol.Required(
+                probatio.Required(
                     CONF_INCLUDE_EARTHQUAKES,
                     default=current.get(CONF_INCLUDE_EARTHQUAKES, DEFAULT_INCLUDE_EARTHQUAKES),
                 ): BooleanSelector(),
             }
         )
-        return self.async_show_form(step_id="earthquakes", data_schema=schema)  # type: ignore[arg-type]
+        return self.async_show_form(step_id="earthquakes", data_schema=schema)

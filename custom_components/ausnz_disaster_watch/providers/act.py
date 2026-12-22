@@ -95,7 +95,7 @@ class ACTHazardProvider(BaseHazardProvider):
                         parts = point.strip().split()
                         lat = float(parts[0])
                         lon = float(parts[1])
-                    except (ValueError, IndexError):
+                    except ValueError, IndexError:
                         pass
 
                 if lat is None or lon is None:

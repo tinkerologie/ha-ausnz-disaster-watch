@@ -187,6 +187,8 @@ async def test_options_flow_has_no_earthquake_toggle_for_nz(hass: HomeAssistant)
     """New Zealand entries already get GeoNet quakes."""
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=1,
+        minor_version=2,
         data={
             CONF_STATE: STATE_NZ,
             CONF_LOCATION_MODE: LOCATION_MODE_CUSTOM,

@@ -94,7 +94,15 @@ def no_hazards() -> Generator[None]:
 
 
 async def _setup(hass: HomeAssistant, entry: MockConfigEntry, options: dict[str, Any]) -> MockConfigEntry:
-    entry = MockConfigEntry(domain=DOMAIN, title=entry.title, data=dict(entry.data), options=options, unique_id="x")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=1,
+        minor_version=2,
+        title=entry.title,
+        data=dict(entry.data),
+        options=options,
+        unique_id="x",
+    )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
@@ -391,6 +399,8 @@ async def test_forecasts_follow_home_location(
     await hass.config.async_update(latitude=-27.47, longitude=153.02)
     home = MockConfigEntry(
         domain=DOMAIN,
+        version=1,
+        minor_version=2,
         title=mock_config_entry.title,
         data={**mock_config_entry.data, "location_mode": "home"},
     )

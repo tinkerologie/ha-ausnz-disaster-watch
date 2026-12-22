@@ -43,7 +43,7 @@ def _ring_from_lonlat(coords: Any) -> Ring | None:
             continue
         try:
             lon, lat = float(pair[0]), float(pair[1])
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             continue
         if _valid(lat, lon):
             points.append((lat, lon))

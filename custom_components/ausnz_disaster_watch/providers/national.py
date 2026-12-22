@@ -91,7 +91,7 @@ class NationalHazardProvider(BaseHazardProvider):
     def _location(self) -> tuple[float, float] | None:
         try:
             return float(self.config["latitude"]), float(self.config["longitude"])
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             return None
 
     @property

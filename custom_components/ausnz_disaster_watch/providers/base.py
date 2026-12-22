@@ -112,7 +112,7 @@ def as_float(value: Any) -> float | None:
     """Return value as a float, or None if it is missing or not numeric (e.g. a config coordinate)."""
     try:
         return float(value) if value is not None else None
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
@@ -784,7 +784,7 @@ class BaseHazardProvider(ABC):
                 if parsed.tzinfo is None and str_val.endswith("-0000"):
                     # RFC 2822 "-0000" means UTC with unknown local zone
                     parsed = parsed.replace(tzinfo=UTC)
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 parsed = None
 
         if parsed is None:

@@ -136,7 +136,7 @@ async def test_coordinator_falls_back_to_home_location(hass: HomeAssistant) -> N
     """
     hass.config.latitude = -33.8688
     hass.config.longitude = 151.2093
-    entry = MockConfigEntry(domain=DOMAIN, data={"state": "NSW", "radius": 25})
+    entry = MockConfigEntry(domain=DOMAIN, version=1, minor_version=2, data={"state": "NSW", "radius": 25})
     entry.add_to_hass(hass)
 
     coordinator = AustralianDisasterWatchCoordinator(hass, entry)

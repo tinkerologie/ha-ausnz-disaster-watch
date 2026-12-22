@@ -221,7 +221,7 @@ class SAHazardProvider(BaseHazardProvider):
                         coords_part = circle.strip().split()[0]
                         lat_s, lon_s = coords_part.split(",")
                         lat, lon = float(lat_s), float(lon_s)
-                    except (ValueError, IndexError):
+                    except ValueError, IndexError:
                         pass
 
                 if (lat is None or lon is None) and polygon:
@@ -230,7 +230,7 @@ class SAHazardProvider(BaseHazardProvider):
                         poly_lat_lon = [p.split(",") for p in points if "," in p]
                         lat = sum(float(p[0]) for p in poly_lat_lon) / len(poly_lat_lon)
                         lon = sum(float(p[1]) for p in poly_lat_lon) / len(poly_lat_lon)
-                    except (ValueError, IndexError, ZeroDivisionError):
+                    except ValueError, IndexError, ZeroDivisionError:
                         pass
 
                 if lat is None or lon is None:
