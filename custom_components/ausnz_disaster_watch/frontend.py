@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
-from homeassistant.components.http import StaticPathConfig  # pyright: ignore[reportPrivateImportUsage]
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.components.lovelace.resources import ResourceStorageCollection
 from homeassistant.core import HassJob, callback
@@ -130,7 +130,7 @@ async def async_register_frontend(hass: HomeAssistant) -> None:
                 urls[url] = f"{url}?v={integration.version}-{digest}"
 
             await _async_register_resources(hass, urls)
-        except (HomeAssistantError, OSError):
+        except HomeAssistantError, OSError:
             _LOGGER.exception("Unable to register disaster dashboard card frontend")
         else:
             hass.data[_REGISTERED] = True

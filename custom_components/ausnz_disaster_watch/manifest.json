@@ -13,6 +13,9 @@
     "@ruaan-deysel"
   ],
   "config_flow": true,
+  "connectivity": [
+    "cloud"
+  ],
   "documentation": "https://github.com/tinkerologie/ha-ausnz-disaster-watch",
   "integration_type": "service",
   "iot_class": "cloud_polling",

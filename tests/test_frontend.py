@@ -118,7 +118,7 @@ async def test_frontend_deferred_on_start(hass: HomeAssistant, has_entry: bool) 
     """Deferred registration runs at start only while an entry still exists."""
     hass.config.components = set()
     if has_entry:
-        MockConfigEntry(domain=DOMAIN, data={}).add_to_hass(hass)
+        MockConfigEntry(domain=DOMAIN, version=1, minor_version=2, data={}).add_to_hass(hass)
     with (
         patch.object(hass, "is_running", False),
         patch("custom_components.ausnz_disaster_watch.frontend.async_at_started") as mock_at_started,
@@ -268,7 +268,7 @@ async def test_unregister_retry_skipped_when_entry_added(hass: HomeAssistant) ->
     resources = _storage(hass, [{"id": "card", "url": CARD, "res_type": "module"}])
     resources.async_delete_item.side_effect = HomeAssistantError("boom")
     await async_unregister_frontend(hass)
-    MockConfigEntry(domain=DOMAIN, data={}).add_to_hass(hass)
+    MockConfigEntry(domain=DOMAIN, version=1, minor_version=2, data={}).add_to_hass(hass)
     async_fire_time_changed(hass, dt_util.utcnow() + CLEANUP_RETRY_DELAY)
     await hass.async_block_till_done()
     resources.async_delete_item.assert_awaited_once()

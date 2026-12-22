@@ -587,5 +587,5 @@ def _quake_level(magnitude: float, mmi: int, depth_km: float | None) -> WarningL
 def _float(value: Any) -> float | None:
     try:
         return float(value) if value is not None else None
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None

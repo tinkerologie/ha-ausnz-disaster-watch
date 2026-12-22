@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import voluptuous as vol
+import probatio
 
 from homeassistant.config_entries import ConfigFlowResult, OptionsFlowWithReload
 from homeassistant.helpers.selector import SelectOptionDict, SelectSelector, SelectSelectorConfig, SelectSelectorMode
@@ -59,9 +59,9 @@ class BroadcasterOptionsFlow(OptionsFlowWithReload):
         current = broadcaster_option(self.config_entry)
         if current not in {option["value"] for option in options}:
             current = BROADCASTER_NEAREST  # a station no longer in the table falls back to the nearest
-        schema = vol.Schema(
+        schema = probatio.Schema(
             {
-                vol.Required(CONF_EMERGENCY_BROADCASTER, default=current): SelectSelector(
+                probatio.Required(CONF_EMERGENCY_BROADCASTER, default=current): SelectSelector(
                     SelectSelectorConfig(
                         options=options,
                         mode=SelectSelectorMode.DROPDOWN,
@@ -72,6 +72,6 @@ class BroadcasterOptionsFlow(OptionsFlowWithReload):
         )
         return self.async_show_form(
             step_id="emergency_broadcaster",
-            data_schema=schema,  # type: ignore[arg-type]
+            data_schema=schema,
             description_placeholders={"nearest": nearest},
         )

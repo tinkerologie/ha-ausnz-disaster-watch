@@ -139,7 +139,7 @@ def fetch(url: str, timeout: float = 30, verify: bool = True) -> tuple[int, str,
         return err.code, url, b""
     except urllib.error.URLError as err:
         return (CERT_ERROR if isinstance(err.reason, ssl.SSLCertVerificationError) else 0), url, b""
-    except (TimeoutError, OSError):
+    except TimeoutError, OSError:
         return 0, url, b""
 
 

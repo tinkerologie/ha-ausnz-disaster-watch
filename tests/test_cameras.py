@@ -437,7 +437,9 @@ async def test_options_cameras_step(hass: HomeAssistant, mock_config_entry: Mock
 
 async def test_options_cameras_menu_only_where_a_network_exists(hass: HomeAssistant) -> None:
     """VIC has no open camera catalogue: no cameras step."""
-    entry = MockConfigEntry(domain=DOMAIN, data={CONF_STATE: "VIC", "latitude": -37.8, "longitude": 144.9})
+    entry = MockConfigEntry(
+        domain=DOMAIN, version=1, minor_version=2, data={CONF_STATE: "VIC", "latitude": -37.8, "longitude": 144.9}
+    )
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert "cameras" not in result["menu_options"]
@@ -447,6 +449,8 @@ async def test_options_cameras_drops_networks_of_other_states(hass: HomeAssistan
     """A saved network that the entry's state does not offer (after a reconfigure) is not preselected."""
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=1,
+        minor_version=2,
         data={CONF_STATE: "NZ", "latitude": -41.3, "longitude": 174.8},
         options={CONF_CAMERA_NETWORKS: [CAMERA_NETWORK_QLDTRAFFIC_WEB, CAMERA_NETWORK_NZTA]},
     )

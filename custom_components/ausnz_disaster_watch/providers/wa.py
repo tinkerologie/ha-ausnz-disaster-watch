@@ -115,7 +115,7 @@ class WAHazardProvider(BaseHazardProvider):
         try:
             lat = float(self.config["latitude"])
             lon = float(self.config["longitude"])
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             return None
 
         # The polygon test reads a file and scans thousands of edges, so it runs in an

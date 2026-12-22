@@ -76,6 +76,8 @@ def entry_for(state: str, name: str, lat: float, lon: float, radius: int = 100, 
     """Build a custom-location entry."""
     return MockConfigEntry(
         domain=DOMAIN,
+        version=1,
+        minor_version=2,
         title=f"Australia and New Zealand Disaster Watch ({state} - {name})",
         data={
             CONF_STATE: state,

@@ -65,7 +65,7 @@ def valid_point(lat: Any, lon: Any) -> tuple[float, float] | None:
     """Return (lat, lon) as floats if both are finite and in range, else None."""
     try:
         lat_f, lon_f = float(lat), float(lon)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     if not (math.isfinite(lat_f) and math.isfinite(lon_f)):
         return None
@@ -108,7 +108,7 @@ def envelope(config: dict[str, Any]) -> tuple[float, float, float, float] | None
     lat, lon = point
     try:
         radius_km = float(config.get("radius") or 50)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         radius_km = 50.0
     dlat = radius_km / 111.0
     dlon = radius_km / (111.0 * max(math.cos(math.radians(lat)), 0.01))

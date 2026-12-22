@@ -120,6 +120,8 @@ async def test_remove_last_entry_unregisters_frontend(
     """Removing the last config entry removes the dashboard resource; removing one of two does not (#22)."""
     other = MockConfigEntry(
         domain=mock_config_entry.domain,
+        version=1,
+        minor_version=2,
         data={**mock_config_entry.data},
         unique_id="other_entry",
         title="Other",

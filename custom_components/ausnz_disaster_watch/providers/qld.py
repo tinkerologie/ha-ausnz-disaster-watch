@@ -100,7 +100,7 @@ def _valid_point(lat: Any, lon: Any) -> tuple[float, float] | None:
     """Return (lat, lon) as floats if they form a real coordinate (not missing, not 0,0)."""
     try:
         flat, flon = float(lat), float(lon)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     if not (-90.0 <= flat <= 90.0 and -180.0 <= flon <= 180.0) or (abs(flat) < 0.001 and abs(flon) < 0.001):
         return None

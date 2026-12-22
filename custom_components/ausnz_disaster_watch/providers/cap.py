@@ -128,7 +128,7 @@ def parse_cap(xml_text: str) -> CapAlert | None:
         text = html.unescape(text)
     try:
         root = ET.fromstring(text)
-    except (ET.ParseError, ValueError):
+    except ET.ParseError, ValueError:
         return None
     return cap_from_element(root)
 

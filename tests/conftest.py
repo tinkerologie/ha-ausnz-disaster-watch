@@ -15,6 +15,7 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
+from custom_components.ausnz_disaster_watch.config_flow import AustralianDisasterWatchConfigFlow
 from custom_components.ausnz_disaster_watch.const import (
     CONF_COUNCIL_DASHBOARD_URL,
     CONF_EXCLUDE_HAZARD_REDUCTION,
@@ -219,6 +220,8 @@ def mock_config_entry() -> MockConfigEntry:
     """Create a mock config entry configured for Moreton Bay, Queensland."""
     return MockConfigEntry(
         domain=DOMAIN,
+        version=AustralianDisasterWatchConfigFlow.VERSION,
+        minor_version=AustralianDisasterWatchConfigFlow.MINOR_VERSION,
         title="Australia and New Zealand Disaster Watch (QLD - City of Moreton Bay)",
         data={
             CONF_STATE: STATE_QLD,

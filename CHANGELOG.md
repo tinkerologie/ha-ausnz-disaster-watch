@@ -6,6 +6,10 @@ Versions follow Home Assistant's scheme, `YEAR.MONTH.PATCH` (for example `2026.1
 
 ## [Unreleased]
 
+### Changed
+
+- Updated Home Assistant 2027.1+ readiness: migrated all config and options flow schemas from `voluptuous` to `probatio`, added `"connectivity": ["cloud"]` to `manifest.json`, raised `hacs.json` minimum Home Assistant version to `2026.12.0`, updated Ruff `target-version` to `py314`, and aligned test `MockConfigEntry` fixtures with config entry version `1.2` for HA 2027.1 flow-start checks (#183, #180, #181).
+
 ## [2026.12.1] - 2026-12-16
 
 ### Changed

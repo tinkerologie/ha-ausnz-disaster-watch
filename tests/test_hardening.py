@@ -203,7 +203,7 @@ async def test_cap_cache_ignores_unsafe_link() -> None:
 async def test_camera_blocks_unsafe_url_and_redirect(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
     """Camera snapshots refuse unsafe initial URLs and unsafe redirect targets."""
     coordinator = MagicMock()
-    coordinator.entry = MockConfigEntry(domain=DOMAIN, data={})
+    coordinator.entry = MockConfigEntry(domain=DOMAIN, version=1, minor_version=2, data={})
     coordinator.attribution = "Test"
     coordinator.state_code = STATE_QLD
     coordinator.combined_config = {}
@@ -232,6 +232,8 @@ async def test_options_settings_rejects_unsafe_dashboard_url(hass: HomeAssistant
     """Options settings step rejects private/loopback council dashboard URLs."""
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=1,
+        minor_version=2,
         data={
             CONF_STATE: STATE_QLD,
             CONF_LOCATION_MODE: LOCATION_MODE_HOME,
@@ -315,7 +317,7 @@ async def test_guardian_dashboard_deduplicates_concurrent_fetch_and_guards_gener
 
 async def test_coordinators_raise_update_failed_unreachable(hass: HomeAssistant) -> None:
     """Sub-coordinators raise HA 2026.12 UpdateFailedUnreachable when upstream feeds are unreachable."""
-    entry = MockConfigEntry(domain=DOMAIN, data={CONF_STATE: STATE_QLD})
+    entry = MockConfigEntry(domain=DOMAIN, version=1, minor_version=2, data={CONF_STATE: STATE_QLD})
     entry.add_to_hass(hass)
 
     site = GaugeSite("qld", "142202A", "Test River", -27.3, 152.9)
@@ -392,6 +394,8 @@ async def test_diagnostics_redacts_uppercase_fields_and_exception_secrets(
     """Diagnostics redacts uppercase ArcGIS fields and scrubs configured secrets from last_exception."""
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=1,
+        minor_version=2,
         data=dict(mock_config_entry.data),
         options={CONF_VIC_API_KEY: "super-secret-vic-key"},
     )
@@ -436,7 +440,7 @@ async def test_diagnostics_redacts_uppercase_fields_and_exception_secrets(
 
 async def test_forecast_entities_safe_when_coordinator_data_is_none(hass: HomeAssistant) -> None:
     """Forecast entity properties handle coordinator.data is None without AttributeError."""
-    entry = MockConfigEntry(domain=DOMAIN, data={CONF_STATE: STATE_QLD})
+    entry = MockConfigEntry(domain=DOMAIN, version=1, minor_version=2, data={CONF_STATE: STATE_QLD})
     main = MagicMock()
     main.entry = entry
     main.state_code = STATE_QLD
@@ -519,7 +523,7 @@ async def test_camera_redirects_and_unload_guards(hass: HomeAssistant, aioclient
     """Camera follows safe redirects, rejects missing-Location redirects, and ignores post-unload syncs."""
     jpeg = b"\xff\xd8\xff\xe0\x00\x10JFIF"
     coordinator = MagicMock()
-    coordinator.entry = MockConfigEntry(domain=DOMAIN, data={})
+    coordinator.entry = MockConfigEntry(domain=DOMAIN, version=1, minor_version=2, data={})
     coordinator.attribution = "Test"
     coordinator.state_code = STATE_QLD
     coordinator.combined_config = {}
@@ -544,7 +548,7 @@ async def test_camera_redirects_and_unload_guards(hass: HomeAssistant, aioclient
     assert await cam_bad.async_camera_image() is None
 
     # Unload guard for camera and geo_location sync callbacks
-    entry = MockConfigEntry(domain=DOMAIN, data={CONF_STATE: STATE_QLD})
+    entry = MockConfigEntry(domain=DOMAIN, version=1, minor_version=2, data={CONF_STATE: STATE_QLD})
     entry.add_to_hass(hass)
     listeners: list[Any] = []
     coord = MagicMock()
@@ -598,6 +602,8 @@ async def test_config_flow_dashboard_url_and_radius_validation(hass: HomeAssista
     # Reconfigure step invalid dashboard URL
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=1,
+        minor_version=2,
         data={
             CONF_STATE: STATE_QLD,
             CONF_LOCATION_MODE: LOCATION_MODE_HOME,

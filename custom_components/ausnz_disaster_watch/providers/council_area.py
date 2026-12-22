@@ -121,7 +121,7 @@ class CouncilArea:
             if not rings or not all(len(ring) >= 3 for ring in rings):
                 return None
             return cls(code=str(data["code"]), name=str(data["name"]), rings=rings)
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             return None
 
 
@@ -198,7 +198,7 @@ class CouncilAreaService(BaseHazardProvider):
     def _location(self) -> tuple[float, float] | None:
         try:
             return round(float(self.config["latitude"]), 5), round(float(self.config["longitude"]), 5)
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             return None
 
     async def async_update(self) -> None:

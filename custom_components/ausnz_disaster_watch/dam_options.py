@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import logging
 from typing import Any
 
-import voluptuous as vol
+import probatio
 
 from homeassistant.config_entries import ConfigFlowResult, OptionsFlowWithReload
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -103,9 +103,9 @@ class DamOptionsFlow(OptionsFlowWithReload):
         if not labels and not errors:
             errors["base"] = "no_dam_storages"
 
-        schema = vol.Schema(
+        schema = probatio.Schema(
             {
-                vol.Optional(CONF_DAM_STORAGES, default=[site.key for site in selected]): SelectSelector(
+                probatio.Optional(CONF_DAM_STORAGES, default=[site.key for site in selected]): SelectSelector(
                     SelectSelectorConfig(
                         options=[SelectOptionDict(value=key, label=label) for key, label in labels.items()],
                         multiple=True,
@@ -116,7 +116,7 @@ class DamOptionsFlow(OptionsFlowWithReload):
         )
         return self.async_show_form(
             step_id="dam_storages",
-            data_schema=schema,  # type: ignore[arg-type]
+            data_schema=schema,
             errors=errors,
         )
 

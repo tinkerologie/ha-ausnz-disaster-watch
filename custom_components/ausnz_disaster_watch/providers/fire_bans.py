@@ -114,7 +114,7 @@ def _toban_today(root: Element, fallback: date, tz: Any) -> date:
     if pub:
         try:
             published = parsedate_to_datetime(pub.strip())
-        except (TypeError, ValueError, IndexError):
+        except TypeError, ValueError, IndexError:
             return fallback
         if published.tzinfo is not None:
             return published.astimezone(tz).date()
